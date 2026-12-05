@@ -1,0 +1,1488 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un petit modèle qui regarde la rue</title>
+<style>
+  :root {
+    --navy:#10394B; --orange:#E8680A; --orange-d:#B9530A; --muted:#5A6B73; --light:#EEF3F5;
+    --peach:#FDEFE3; --red:#C81E1E; --green:#2E8B3E; --line:#D3DCE0;
+  }
+  html, body { margin:0; height:100%; background:#fff; overflow:hidden; }
+  body { font-family:Calibri, "Segoe UI", sans-serif; color:var(--navy); line-height:1.25; }
+  * { box-sizing:border-box; }
+  button, input, select { font-family:inherit; }
+
+  /* Scène fixe 1280 x 720, mise à l'échelle de la fenêtre (rien ne défile) */
+  #stage {
+    position:absolute; left:0; top:0; width:1280px; height:720px; transform-origin:0 0;
+    display:grid; grid-template-rows:64px 62px 560px 34px; grid-template-columns:1280px;
+  }
+
+  /* ---------- en-tête et onglets ---------- */
+  header { display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:3px solid var(--light); min-width:0; }
+  .tabs { display:flex; gap:8px; }
+  .tab { display:flex; align-items:center; gap:10px; color:var(--navy); background:var(--light);
+         border:3px solid transparent; border-radius:10px; padding:5px 14px 5px 9px; cursor:pointer; font-size:21px; font-weight:bold;
+         transition:background .2s, border-color .2s, color .2s; white-space:nowrap; }
+  .tab .n { flex:none; width:30px; height:30px; border-radius:50%; background:#fff; color:var(--navy); font-size:19px;
+            font-weight:bold; display:flex; align-items:center; justify-content:center; }
+  .tab:hover { border-color:var(--line); }
+  .tab.active { background:var(--navy); color:#fff; }
+  .tab.active .n { background:var(--orange); color:#fff; }
+  .htitle { margin-left:auto; color:var(--muted); font-size:17px; text-align:right; line-height:1.3; white-space:nowrap; }
+  .htitle a { color:var(--muted); }
+
+  /* ---------- barre du modèle ---------- */
+  .modelbar { display:flex; align-items:center; gap:12px; padding:0 18px; background:var(--light); min-width:0; }
+  .modelbar select { font-size:19px; color:var(--navy); border:2px solid var(--navy); border-radius:8px; padding:5px 8px; background:#fff; height:42px; }
+  .prog { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; line-height:1.1; }
+  .prog .note { font-size:15px; color:var(--muted); white-space:nowrap; line-height:1; overflow:hidden; text-overflow:ellipsis; }
+  .prog .track { height:10px; background:#fff; border:1px solid #C9D6DC; border-radius:6px; overflow:hidden; }
+  .prog .fill { display:block; height:100%; width:0; background:var(--orange); transition:width .2s; }
+  .prog .txt { font-size:18px; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prog .txt b { color:var(--orange-d); }
+  .prog.ok .fill { background:var(--green); }
+  .badge { flex:none; font-size:18px; font-weight:bold; border-radius:8px; padding:4px 10px; background:#fff; border:2px solid var(--line); white-space:nowrap; }
+  .badge.on { border-color:var(--green); color:var(--green); }
+  .badge small { font-weight:normal; color:var(--muted); font-size:17px; }
+
+  main { padding:10px 18px 8px; position:relative; min-height:0; display:flex; gap:20px; }
+
+  footer { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:0 18px;
+           color:var(--muted); font-size:17px; border-top:1px solid var(--light); white-space:nowrap; }
+  footer .honest { font-style:italic; overflow:hidden; text-overflow:ellipsis; }
+  kbd { font-family:inherit; border:1px solid var(--line); background:var(--light); border-radius:4px; padding:0 5px; color:var(--navy); }
+
+  /* ---------- éléments communs ---------- */
+  .lbl { color:var(--muted); font-size:17px; font-weight:bold; text-transform:uppercase; letter-spacing:.03em; }
+  .panel > .lbl, .t2-main > .lbl { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; flex:none; }
+  .lbl small { text-transform:none; font-weight:normal; letter-spacing:0; font-size:16px; }
+  .btn { font-size:19px; font-weight:bold; color:var(--navy); background:#fff; border:2px solid var(--navy);
+         border-radius:8px; padding:6px 14px; cursor:pointer; line-height:1.15; min-height:40px;
+         transition:background .15s, transform .1s; white-space:nowrap; }
+  .btn:hover { background:var(--light); }
+  .btn:active { transform:translateY(1px); }
+  .btn.primary { background:var(--orange); border-color:var(--orange); color:#fff; }
+  .btn.primary:hover { background:var(--orange-d); border-color:var(--orange-d); }
+  .btn.sel { background:var(--navy); color:#fff; }
+  .btn:disabled { opacity:.38; cursor:default; transform:none; }
+  .btn:disabled:hover { background:#fff; }
+  .btn.primary:disabled:hover { background:var(--orange); border-color:var(--orange); }
+  .btn.chip { font-weight:normal; font-size:18px; min-height:34px; padding:3px 10px; text-align:left; border-color:var(--line); }
+  .btn.chip:hover { border-color:var(--navy); }
+  .btn.chip.sel { border-color:var(--navy); background:var(--navy); color:#fff; }
+  .btn.small { font-size:17px; min-height:34px; padding:3px 10px; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .grow { flex:1; min-width:0; }
+  .ask { width:100%; font-size:21px; color:var(--navy); padding:5px 12px; border:3px solid var(--line); border-radius:10px; outline:none; height:44px; }
+  .ask:focus { border-color:var(--orange); }
+  .hint { color:var(--muted); font-size:17px; line-height:1.25; }
+  .hint b { color:var(--navy); }
+  .ctrl { display:flex; flex-direction:column; }
+  .ctrl-row { display:flex; justify-content:space-between; align-items:baseline; }
+  .val { font-size:21px; font-weight:bold; color:var(--orange-d); }
+  .scale { display:flex; justify-content:space-between; color:var(--muted); font-size:16px; }
+  .en { font-family:Consolas, "Courier New", monospace; font-size:.85em; color:var(--muted); }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:28px; background:transparent; margin:0; cursor:pointer; }
+  input[type=range]:focus { outline:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:8px; background:#fff; border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:24px; height:24px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); margin-top:-9px; }
+  input[type=range]::-moz-range-track { height:8px; background:#fff; border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-moz-range-thumb { width:18px; height:18px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); }
+
+  .switch { display:flex; align-items:center; gap:8px; font-size:18px; font-weight:bold; cursor:pointer; user-select:none; white-space:nowrap; }
+  .switch input { position:absolute; opacity:0; width:0; height:0; }
+  .sw { width:44px; height:24px; background:#B9C4C9; border-radius:999px; position:relative; flex:none; transition:background .2s; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:18px; height:18px; background:#fff; border-radius:50%; transition:transform .2s; }
+  .switch input:checked + .sw { background:var(--orange); }
+  .switch input:checked + .sw::after { transform:translateX(20px); }
+  .switch input:focus-visible + .sw { outline:3px solid var(--navy); outline-offset:2px; }
+  select.mini { font-size:17px; color:var(--navy); border:2px solid var(--line); border-radius:8px; padding:3px 6px; background:#fff; height:34px; }
+
+  /* ---------- colonne image (commune aux onglets) ---------- */
+  .left { width:520px; flex:none; display:flex; flex-direction:column; gap:6px; min-height:0; }
+  .imgbox { position:relative; width:520px; height:300px; background:var(--light); border-radius:12px; overflow:hidden; flex:none; }
+  .imgbox canvas.view { position:absolute; inset:0; width:520px; height:300px; }
+  .imgbox video { position:absolute; inset:0; width:520px; height:300px; object-fit:contain; background:#000; }
+  .imgbox video[hidden] { display:none; }
+  .imgbox .credit { position:absolute; left:0; right:0; bottom:0; padding:2px 10px; font-size:14px; color:#fff;
+                    background:rgba(16,57,75,.72); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .imgbox .credit a { color:#fff; }
+  .imgbox .drop { position:absolute; inset:0; display:none; align-items:center; justify-content:center; font-size:26px; font-weight:bold;
+                  color:var(--orange-d); background:rgba(253,239,227,.92); border:4px dashed var(--orange); border-radius:12px; }
+  .imgbox.dragging .drop { display:flex; }
+  .imgbox .camctl { position:absolute; left:0; right:0; bottom:26px; display:flex; justify-content:center; gap:10px; }
+  .imgbox .camctl[hidden] { display:none; }
+  .imgbox .busyimg { position:absolute; top:8px; right:8px; background:var(--orange); color:#fff; font-weight:bold; font-size:16px; border-radius:6px; padding:2px 8px; }
+  .imgbox .busyimg[hidden] { display:none; }
+  .thumbs { display:flex; gap:5px; flex:none; }
+  .thumb { width:60px; height:44px; padding:0; border:3px solid transparent; border-radius:7px; cursor:pointer; overflow:hidden; background:var(--light); flex:none; }
+  .thumb img { width:100%; height:100%; object-fit:cover; display:block; }
+  .thumb.sel { border-color:var(--orange); }
+  .thumb:hover { border-color:var(--line); }
+  .thumb.sel:hover { border-color:var(--orange); }
+  .srcrow { display:flex; gap:8px; align-items:center; flex:none; }
+  .srcrow .hint { font-size:16px; }
+  .tokpanel { flex:1; min-height:0; background:var(--light); border-radius:12px; padding:5px 12px; display:flex; flex-direction:column; gap:3px; overflow:hidden; }
+  .tokpanel .formula { font-size:18px; line-height:1.2; }
+  .tokpanel .formula .hint { font-size:15px; }
+  .tokpanel .formula b { color:var(--orange-d); font-size:20px; }
+  .tokpanel .timing { font-size:17px; color:var(--muted); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .tokpanel .timing b { color:var(--navy); }
+
+  /* ---------- colonne de droite ---------- */
+  .right { flex:1; min-width:0; position:relative; min-height:0; }
+  .panel { display:none; height:100%; flex-direction:column; gap:8px; }
+  .panel.active { display:flex; }
+
+  /* réponse */
+  .answer { flex:1; min-height:0; overflow-y:auto; background:#fff; border:2px solid var(--line); border-radius:12px;
+            padding:8px 12px; font-size:22px; line-height:1.3; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .answer .empty { color:var(--muted); font-size:19px; white-space:normal; }
+  .answer .last { background:var(--peach); color:var(--orange-d); border-radius:4px; box-shadow:0 0 0 2px var(--orange); }
+  .answer .endtag { display:inline-block; font-size:16px; font-weight:bold; color:#fff; background:var(--green); border-radius:6px; padding:0 8px; margin-left:6px; vertical-align:2px; white-space:nowrap; }
+  .answer .endtag.cut { background:var(--muted); }
+  .stats { font-size:17px; color:var(--muted); display:flex; gap:14px; white-space:nowrap; flex-wrap:wrap; row-gap:0; }
+  .stats b { color:var(--navy); }
+  .stats .speed b { color:var(--orange-d); }
+
+  /* barres de probabilité */
+  .barsbox { display:flex; flex-direction:column; gap:3px; min-height:0; }
+  .bars-head, .prow { display:grid; grid-template-columns:118px 1fr 64px; gap:8px; align-items:center; }
+  .bars-head { color:var(--muted); font-size:15px; font-weight:bold; text-transform:uppercase; letter-spacing:.03em; padding:0 4px; }
+  .bars-head span:last-child { text-align:right; }
+  .bars { display:flex; flex-direction:column; gap:3px; flex:1; min-height:0; }
+  .prow { flex:1 1 0; min-height:0; max-height:34px; padding:0 4px; border-radius:6px; }
+  .prow .tk { font-family:Consolas, "Courier New", monospace; font-size:18px; font-weight:bold; text-align:right; white-space:pre; overflow:hidden; text-overflow:ellipsis; }
+  .prow .tk .sp { color:var(--orange-d); }
+  .prow .tk .spec { font-family:Calibri, "Segoe UI", sans-serif; font-size:15px; color:var(--green); }
+  .prow .track { height:60%; max-height:22px; min-height:9px; background:var(--light); border-radius:4px; overflow:hidden; }
+  .prow .fill { display:block; height:100%; width:0; background:var(--navy); border-radius:4px; transition:width .25s; }
+  .prow .pct { font-size:17px; font-weight:bold; text-align:right; font-variant-numeric:tabular-nums; }
+  .prow.chosen { background:var(--peach); box-shadow:inset 0 0 0 3px var(--orange); }
+  .prow.chosen .fill { background:var(--orange); }
+  .prow.blank .track { background:transparent; }
+  .bars-foot { font-size:16px; color:var(--muted); line-height:1.2; }
+  .bars-foot b { color:var(--orange-d); }
+
+  /* onglet 1 */
+  .presets { display:flex; flex-wrap:wrap; gap:6px; }
+  .t1-body { flex:1; min-height:0; display:flex; gap:14px; }
+  .t1-ans { flex:1; min-width:0; display:flex; flex-direction:column; gap:6px; }
+  .t1-bars { width:300px; flex:none; display:flex; flex-direction:column; gap:6px; min-height:0; }
+
+  /* onglet 2 */
+  .t2-body { flex:1; min-height:0; display:flex; gap:14px; }
+  .t2-main { flex:1; min-width:0; display:flex; flex-direction:column; gap:7px; min-height:0; }
+  .t2-all { width:250px; flex:none; display:flex; flex-direction:column; gap:5px; min-height:0; }
+  .qgrid { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:5px; }
+  .qgrid .btn.chip { min-width:0; }
+  .qgrid .btn.chip { font-size:17px; line-height:1.1; min-height:44px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center; padding:2px 9px; }
+  .qgrid .btn.chip .en { font-size:13px; max-width:100%; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .qgrid .btn.chip.sel .en { color:#C9D6DC; }
+  .gauge { background:#fff; border:2px solid var(--line); border-radius:12px; padding:8px 12px; display:flex; flex-direction:column; gap:5px; }
+  .gauge .gq { font-size:19px; font-weight:bold; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .gauge .gq .en { font-weight:normal; }
+  .gbar { position:relative; height:46px; border-radius:10px; overflow:hidden; display:flex; background:var(--light); }
+  .gbar .gy { background:var(--green); color:#fff; display:flex; align-items:center; padding-left:12px; font-size:26px; font-weight:bold; white-space:nowrap; transition:width .4s; overflow:hidden; }
+  .gbar .gn { background:var(--red); color:#fff; display:flex; align-items:center; justify-content:flex-end; padding-right:12px; font-size:26px; font-weight:bold; white-space:nowrap; transition:width .4s; overflow:hidden; }
+  .gbar .mid { position:absolute; left:50%; top:0; bottom:0; width:0; border-left:3px dashed rgba(255,255,255,.9); }
+  .gverdict { font-size:19px; min-height:24px; }
+  .gverdict b { color:var(--orange-d); }
+  .toktab { display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:2px 18px; font-size:16px; }
+  .toktab .tt { display:flex; justify-content:space-between; gap:8px; border-bottom:1px solid var(--light); }
+  .toktab .tt code { font-family:Consolas, "Courier New", monospace; font-weight:bold; font-size:16px; white-space:pre; }
+  .toktab .tt.y code { color:var(--green); }
+  .toktab .tt.n code { color:var(--red); }
+  .toktab .tt span:last-child { font-variant-numeric:tabular-nums; }
+  .sagai { font-size:16px; color:var(--muted); line-height:1.25; }
+  .sagai b { color:var(--navy); }
+  .allrows { flex:1; min-height:0; display:flex; flex-direction:column; gap:3px; }
+  .arow { flex:1 1 0; max-height:46px; min-height:0; display:grid; grid-template-columns:48px minmax(0, 1fr); gap:6px; align-items:center; padding:2px 4px; border-radius:7px; cursor:pointer; }
+  .arow:hover { background:var(--light); }
+  .arow.cur { background:var(--peach); box-shadow:inset 0 0 0 2px var(--orange); }
+  .arow img { width:48px; height:34px; object-fit:cover; border-radius:4px; display:block; }
+  .arow .an { font-size:14px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.1; }
+  .arow .ab { height:14px; display:flex; border-radius:4px; overflow:hidden; background:var(--light); margin-top:2px; }
+  .arow .ab .y { background:var(--green); } .arow .ab .n { background:var(--red); }
+  .arow .ap { font-size:14px; font-weight:bold; color:var(--navy); }
+
+  /* onglet 3 */
+  .tasks { display:flex; flex-wrap:wrap; gap:6px; }
+  .t3-body { flex:1; min-height:0; display:flex; flex-direction:column; gap:7px; }
+  .labels { display:flex; flex-wrap:wrap; gap:6px; min-height:32px; }
+  .lab { font-size:17px; font-weight:bold; color:#fff; border-radius:7px; padding:2px 9px; white-space:nowrap; }
+  .lab small { font-weight:normal; opacity:.9; }
+  .rawout { flex:1; min-height:0; overflow:auto; margin:0; background:#fff; border:2px solid var(--line); border-radius:12px; padding:8px 12px;
+            font-family:Consolas, "Courier New", monospace; font-size:16px; line-height:1.35; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .rawout .loc { color:var(--orange-d); background:var(--peach); border-radius:3px; }
+  .rawout .cap { font-family:Calibri, "Segoe UI", sans-serif; font-size:21px; color:var(--navy); }
+
+  /* ---------- surcouche de chargement (colonne de droite) ---------- */
+  .overlay { position:absolute; inset:0; background:rgba(255,255,255,.97); z-index:10; display:flex; flex-direction:column;
+             align-items:center; justify-content:center; gap:12px; padding:10px 20px; border-radius:12px; }
+  .overlay[hidden] { display:none; }
+  .overlay h2 { margin:0; font-size:28px; text-align:center; }
+  .overlay .hint { text-align:center; max-width:680px; font-size:18px; }
+  .files { width:100%; display:flex; flex-direction:column; gap:7px; }
+  .frow { display:grid; grid-template-columns:270px 1fr 170px; gap:12px; align-items:center; font-size:17px; }
+  .frow .fn { font-family:Consolas, "Courier New", monospace; font-size:15px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .frow .track { height:14px; background:var(--light); border-radius:7px; overflow:hidden; }
+  .frow .fill { display:block; height:100%; width:0; background:var(--orange); transition:width .2s; }
+  .frow.done .fill { background:var(--green); }
+  .frow .mb { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .err { color:var(--red); background:#FBE3E3; border-radius:10px; padding:8px 14px; font-size:19px; font-weight:bold; text-align:center; }
+  .err[hidden] { display:none; }
+  .err small { display:block; font-weight:normal; font-size:15px; color:var(--muted); margin-top:4px; font-family:Consolas, monospace; }
+  .overlay .row[hidden], .overlay .btn[hidden] { display:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+<header>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="1" role="tab"><span class="n">1</span>Décrire l’image</button>
+    <button class="tab" data-tab="2" role="tab"><span class="n">2</span>Mini-SAGAI&nbsp;: oui ou non&nbsp;?</button>
+    <button class="tab" data-tab="3" role="tab"><span class="n">3</span>Détecter les objets</button>
+  </nav>
+  <div class="htitle">Démo&nbsp;: un petit modèle qui regarde la rue<br><a href="index.html">← retour aux démos</a></div>
+</header>
+
+<div class="modelbar">
+  <select id="modelSel" aria-label="Modèle">
+    <option value="s256">SmolVLM 256M (léger, ≈&nbsp;210&nbsp;Mo)</option>
+    <option value="s500">SmolVLM 500M (meilleur, ≈&nbsp;390&nbsp;Mo)</option>
+  </select>
+  <select id="engineSel" aria-label="Moteur de calcul" title="Moteur de calcul">
+    <option value="auto">Moteur&nbsp;: auto</option>
+    <option value="wasm">Moteur&nbsp;: processeur</option>
+  </select>
+  <button class="btn primary" id="loadBtn">Charger le modèle</button>
+  <div class="prog" id="prog">
+    <div class="txt" id="progTxt">Aucun modèle chargé.</div>
+    <div class="track"><span class="fill" id="progFill"></span></div>
+    <div class="note">Téléchargé une seule fois depuis Hugging&nbsp;Face, puis gardé dans le navigateur.</div>
+  </div>
+  <div class="badge" id="devBadge">Aucun modèle chargé</div>
+</div>
+
+<main>
+  <!-- ======================= IMAGE (commune) ======================= -->
+  <section class="left">
+    <div class="imgbox" id="imgbox">
+      <canvas class="view" id="view" width="1040" height="600"></canvas>
+      <video id="cam" autoplay playsinline muted hidden></video>
+      <div class="camctl" id="camctl" hidden>
+        <button class="btn primary" id="snap">Prendre la photo</button>
+        <button class="btn" id="camCancel">Annuler</button>
+      </div>
+      <div class="busyimg" id="busyimg" hidden>…</div>
+      <div class="credit" id="credit"></div>
+      <div class="drop">Déposez votre image ici</div>
+    </div>
+    <div class="thumbs" id="thumbs"></div>
+    <div class="srcrow">
+      <button class="btn small" id="upBtn">Votre image…</button>
+      <button class="btn small" id="camBtn">Webcam</button>
+      <input type="file" id="upFile" accept="image/*" hidden>
+      <span class="hint grow">Rien n’est envoyé.</span>
+      <label class="switch" title="Dessiner le découpage en tuiles et en tokens"><input type="checkbox" id="showGrid" checked><span class="sw"></span>Découpage</label>
+    </div>
+    <div class="tokpanel">
+      <div class="row">
+        <span class="lbl">Image → tokens</span>
+        <label class="switch" style="margin-left:auto" title="Découper l’image en tuiles de 512 px : plus de détails, mais plus de tokens"><input type="checkbox" id="splitSw"><span class="sw"></span>Tuiles</label>
+        <select class="mini" id="edgeSel" aria-label="Taille de l’image donnée au modèle">
+          <option value="512">512 px</option>
+          <option value="1024" selected>1024 px</option>
+          <option value="1536">1536 px</option>
+          <option value="2048">2048 px (réglage d’origine)</option>
+        </select>
+      </div>
+      <div class="formula" id="formula"></div>
+      <div class="timing" id="timing">Le temps de calcul s’affichera ici après la première question.</div>
+    </div>
+  </section>
+
+  <!-- ======================= DROITE ======================= -->
+  <section class="right" id="right">
+    <!-- ONGLET 1 -->
+    <div class="panel active" id="tab1">
+      <div class="lbl">Consigne envoyée au modèle <small>(en anglais&nbsp;: ce petit modèle n’a appris que l’anglais)</small></div>
+      <div class="row">
+        <input id="q1" class="ask grow" type="text" maxlength="300" spellcheck="false" autocomplete="off" value="Describe this image in a few sentences.">
+        <button class="btn primary" id="gen1">Générer</button>
+        <button class="btn" id="stop1" disabled>Stop</button>
+      </div>
+      <div class="presets" id="presets1"></div>
+      <div class="t1-body">
+        <div class="t1-ans">
+          <div class="answer" id="ans1"><span class="empty">La réponse du modèle (en anglais) s’écrira ici, token par token. Le dernier token produit est surligné en orange.</span></div>
+          <div class="stats" id="stats1"></div>
+        </div>
+        <div class="t1-bars">
+          <div class="lbl">Token suivant&nbsp;: 8 candidats</div>
+          <div class="barsbox grow">
+            <div class="bars-head"><span style="text-align:right">Token</span><span id="bh1">Probabilité</span><span>%</span></div>
+            <div class="bars" id="bars1"></div>
+          </div>
+          <div class="bars-foot" id="bf1"></div>
+          <div class="ctrl">
+            <div class="ctrl-row"><span class="lbl">Température</span><span class="val" id="tval">0,3</span></div>
+            <input type="range" id="temp" min="0" max="1.5" step="0.05" value="0.3" aria-label="Température">
+            <div class="scale"><span>0 = le plus probable</span><span>1,5 = libre</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONGLET 2 -->
+    <div class="panel" id="tab2">
+      <div class="t2-body">
+        <div class="t2-main">
+          <div class="lbl">Question fermée <small>(en anglais&nbsp;; on lit la probabilité du 1er mot de la réponse)</small></div>
+          <div class="qgrid" id="qgrid"></div>
+          <div class="row">
+            <input id="q2" class="ask grow" type="text" maxlength="200" spellcheck="false" autocomplete="off" placeholder="Votre question oui/non, en anglais : Is there a bus stop?">
+            <button class="btn primary" id="gen2">Demander</button>
+          </div>
+          <div class="gauge">
+            <div class="gq" id="gq">Choisissez une question.</div>
+            <div class="gbar"><div class="gy" id="gy" style="width:50%">OUI</div><div class="gn" id="gn" style="width:50%">NON</div><div class="mid"></div></div>
+            <div class="gverdict" id="gverdict"></div>
+            <div class="toktab" id="toktab"></div>
+          </div>
+          <div class="sagai">Principe de <b>SAGAI</b> (Perez &amp; Fusco, 2025)&nbsp;: questions fermées sur des images de rue, on lit la <b>probabilité</b> de la réponse, puis on cartographie. Ici en tout petit&nbsp;: le 256M dit «&nbsp;oui&nbsp;» à presque tout, comparez avec le 500M.</div>
+        </div>
+        <div class="t2-all">
+          <button class="btn" id="allBtn">Même question, 8 photos</button>
+          <div class="allrows" id="allrows"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ONGLET 3 -->
+    <div class="panel" id="tab3">
+      <div class="lbl">Florence-2 base (Microsoft, 0,23&nbsp;milliard de paramètres)&nbsp;: un spécialiste à tâches fixes</div>
+      <div class="tasks" id="tasks"></div>
+      <div class="row">
+        <span class="hint" style="white-space:nowrap">Chercher (en anglais)&nbsp;:</span>
+        <input id="q3" class="ask grow" type="text" maxlength="80" spellcheck="false" autocomplete="off" value="car">
+        <button class="btn primary" id="gen3">Chercher</button>
+      </div>
+      <div class="presets" id="presets3"></div>
+      <div class="t3-body">
+        <div class="labels" id="labels"></div>
+        <pre class="rawout" id="rawout"><span class="cap" style="color:var(--muted);font-size:19px">Florence-2 n’est pas un modèle de conversation&nbsp;: il connaît une liste fixe de tâches (légende, détection d’objets, lecture de texte…). Il écrit les boîtes sous forme de tokens <span class="loc">&lt;loc_123&gt;</span>&nbsp;: des coordonnées sur une grille de 1000&nbsp;×&nbsp;1000.</span></pre>
+        <div class="stats" id="stats3"></div>
+      </div>
+    </div>
+
+    <!-- CHARGEMENT -->
+    <div class="overlay" id="overlay">
+      <h2 id="ovTitle">Un petit modèle de vision, sur votre machine</h2>
+      <div class="hint" id="ovHint"></div>
+      <div class="files" id="files"></div>
+      <div class="err" id="err" hidden></div>
+      <div class="row" id="ovBtns">
+        <button class="btn primary" id="ovLoad">Charger le modèle</button>
+        <button class="btn" id="tryCpu" hidden>Réessayer sur le processeur</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span class="honest" id="honest">Calcul 100&nbsp;% local (WebGPU ou WASM)&nbsp;: les photos, votre image et la webcam ne quittent pas cette machine.</span>
+  <span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> onglets · <kbd>←</kbd> <kbd>→</kbd> photo · <kbd>Entrée</kbd> lancer · <kbd>Échap</kbd> stop</span>
+</footer>
+</div>
+
+<script>
+// Active l'isolation cross-origin via coi-sw.js (threads WASM). Un seul rechargement, la première fois.
+(function () {
+  if (window.crossOriginIsolated || !window.isSecureContext || !("serviceWorker" in navigator)) return;
+  if (sessionStorage.getItem("coi-essai-vlm")) return;          // déjà essayé : on n'insiste pas
+  navigator.serviceWorker.register("coi-sw.js", { scope: "./petit-vlm.html" }).then(function () {
+    return navigator.serviceWorker.ready;
+  }).then(function () {
+    sessionStorage.setItem("coi-essai-vlm", "1");
+    location.reload();
+  }).catch(function (e) { console.warn("Service worker indisponible", e); });
+})();
+</script>
+<script type="module">
+import {
+  AutoProcessor, AutoModelForImageTextToText, Florence2ForConditionalGeneration, RawImage,
+  LogitsProcessor, InterruptableStoppingCriteria, env,
+} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+
+/* =====================================================================
+   RÉGLAGES
+   ===================================================================== */
+const IMG_DIR = "./images-vlm/";
+const PHOTOS = [
+  { f: "vieux-nice.jpg", t: "Vieux-Nice", a: "GFreihalter", l: "CC BY-SA 4.0",
+    u: "https://commons.wikimedia.org/wiki/File:Nice_(06)_Vieux-Nice_Rue_728.jpg" },
+  { f: "jean-medecin-tram.jpg", t: "Avenue Jean-Médecin, tramway", a: "Remontees", l: "CC BY-SA 4.0",
+    u: "https://commons.wikimedia.org/wiki/File:Citadis_302_de_la_ligne_1_du_tram_de_Nice_sur_l%27avneue_Jean_M%C3%A9decin.jpg" },
+  { f: "promenade-anglais.jpg", t: "Promenade des Anglais", a: "Txllxt TxllxT", l: "CC BY-SA 4.0",
+    u: "https://commons.wikimedia.org/wiki/File:Nice_-_Promenade_des_Anglais_-_View_West.jpg" },
+  { f: "pavillonnaire.jpg", t: "Lotissement pavillonnaire (Monts, 37)", a: "Joël Thibault", l: "CC BY-SA 4.0",
+    u: "https://commons.wikimedia.org/wiki/File:Monts_-_Lotissement.jpg" },
+  { f: "route-rurale.jpg", t: "Route de l’arrière-pays (Saint-Auban)", a: "MOSSOT", l: "CC BY-SA 3.0, recadrée",
+    u: "https://commons.wikimedia.org/wiki/File:Saint-Auban_-_Le_paysage_sur_la_route_entre_Le_Mas_et_Saint-Auban.JPG" },
+  { f: "trottoir-large.jpg", t: "Avenue de Verdun, large trottoir", a: "Jorge Franganillo", l: "CC BY 2.0",
+    u: "https://commons.wikimedia.org/wiki/File:Nice_Avenue_de_Verdun_(54459251157).jpg" },
+  { f: "rue-commercante.jpg", t: "Rue Masséna, rue commerçante", a: "Abxbay", l: "CC0",
+    u: "https://commons.wikimedia.org/wiki/File:Rue_massena_nice_01.jpg" },
+  { f: "village-ambigu.jpg", t: "Saint-Martin-Vésubie : ville ou campagne ?", a: "Goelette Cardabela", l: "CC BY-SA 3.0",
+    u: "https://commons.wikimedia.org/wiki/File:Rue_Cagnoli.JPG" },
+];
+
+// SmolVLM : les fichiers ONNX sont dans le dépôt officiel (dossier onnx/).
+// Sur carte graphique : la combinaison de l'exemple officiel « smolvlm-realtime-webgpu ».
+const MODELS = {
+  s256: { id: "HuggingFaceTB/SmolVLM-256M-Instruct", label: "SmolVLM 256M",
+          gpu: { embed_tokens: "fp16", vision_encoder: "q4", decoder_model_merged: "q4" },
+          cpu: { embed_tokens: "q8", vision_encoder: "q4", decoder_model_merged: "q4" } },
+  s500: { id: "HuggingFaceTB/SmolVLM-500M-Instruct", label: "SmolVLM 500M",
+          gpu: { embed_tokens: "fp16", vision_encoder: "q4", decoder_model_merged: "q4" },
+          cpu: { embed_tokens: "q8", vision_encoder: "q4", decoder_model_merged: "q4" } },
+};
+const EXTRA_EOS = ["<end_of_utterance>", "<|im_end|>"];
+const REPETITION = 1.1;           // pénalité de répétition de l'exemple officiel (sur les tokens déjà écrits)
+const TOKENS_PER_TILE = 64;       // processor_config.json : image_seq_len
+const TILE = 512;                 // preprocessor_config.json : max_image_size.longest_edge
+
+// Florence-2 : combinaison de l'exemple officiel « florence2-webgpu » (Xenova)
+const FLO = { id: "onnx-community/Florence-2-base-ft", label: "Florence-2 base",
+              gpu16: { embed_tokens: "fp16", vision_encoder: "fp16", encoder_model: "q4", decoder_model_merged: "q4" },
+              gpu32: { embed_tokens: "fp32", vision_encoder: "q4", encoder_model: "q4", decoder_model_merged: "q4" },
+              cpu:   { embed_tokens: "q8", vision_encoder: "q8", encoder_model: "q4", decoder_model_merged: "q4" } };
+
+const PRESETS_1 = [
+  { fr: "Décrire l’image", en: "Describe this image in a few sentences." },
+  { fr: "Compter les voitures", en: "How many cars are there in this image?" },
+  { fr: "Quel type de rue ?", en: "What kind of street is this? Is it urban, suburban or rural?" },
+  { fr: "Lire les panneaux", en: "What text can you read in this image?" },
+];
+const QUESTIONS = [
+  // question à deux mots (plus fiable qu'un oui/non pour un si petit modèle : voir « Est-ce urbain ? »)
+  { fr: "Urbain ou rural ?", en: "Is this an urban or a rural area?", suffix: " Answer with one word.",
+    a: { fr: "URBAIN", forms: [" Urban", "Urban", " urban", "urban"] }, b: { fr: "RURAL", forms: [" Rural", " rural", "rural"] } },
+  { fr: "Est-ce urbain ? (oui / non)", en: "Is this an urban area?" },
+  { fr: "Y a-t-il un trottoir ?", en: "Is there a sidewalk?" },
+  { fr: "Y a-t-il des commerces ?", en: "Are there shops?" },
+  { fr: "Y a-t-il un tramway ?", en: "Is there a tram?" },
+  { fr: "Y a-t-il des voitures ?", en: "Are there cars?" },
+];
+const YN_SUFFIX = " Answer yes or no.";
+const YES_FORMS = ["Yes", " Yes", "yes", " yes", "YES", " YES"];
+const NO_FORMS = ["No", " No", "no", " no", "NO", " NO"];
+
+const TASKS = [
+  { task: "<OD>", fr: "Objets détectés" },
+  { task: "<CAPTION>", fr: "Légende courte" },
+  { task: "<MORE_DETAILED_CAPTION>", fr: "Légende détaillée" },
+  { task: "<DENSE_REGION_CAPTION>", fr: "Régions décrites" },
+  { task: "<OCR_WITH_REGION>", fr: "Texte (OCR)" },
+];
+const GROUND = "<CAPTION_TO_PHRASE_GROUNDING>";
+const PRESETS_3 = ["car", "tram", "tree", "person", "shop", "sidewalk"];
+
+/* =====================================================================
+   CACHE DES POIDS DANS LE NAVIGATEUR (repris de petit-llm.html)
+   Le Cache Storage de Chromium refuse parfois les très gros fichiers : on range donc
+   les fichiers dans l'OPFS (système de fichiers privé du navigateur).
+   ===================================================================== */
+const HAS_OPFS = !!(navigator.storage && navigator.storage.getDirectory);
+const OPFSCache = {
+  _d: null,
+  async dir() {
+    if (!this._d) this._d = (await navigator.storage.getDirectory()).getDirectoryHandle("modeles-hugging-face", { create: true });
+    return this._d;
+  },
+  name(key) {
+    const u = typeof key === "string" ? key : key.url;
+    return u.replace(/^https?:\/\//, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-200);
+  },
+  async match(key) {
+    if (HAS_OPFS) try {
+      const f = await (await (await this.dir()).getFileHandle(this.name(key))).getFile();
+      if (f.size > 0) return new Response(f, { headers: { "content-length": String(f.size) } });
+    } catch (e) { /* pas dans l'OPFS */ }
+    try { return (await (await caches.open("transformers-cache")).match(key)) || undefined; } catch (e) { return undefined; }
+  },
+  async put(key, response, progress) {
+    if (!HAS_OPFS) {
+      try { await (await caches.open("transformers-cache")).put(key, response); } catch (e) { console.warn("Cache impossible", e); }
+      return;
+    }
+    const d = await this.dir(), n = this.name(key);
+    try {
+      const w = await (await d.getFileHandle(n, { create: true })).createWritable();
+      let body = response.body;
+      if (progress) {
+        const total = Number(response.headers.get("content-length")) || 0; let loaded = 0;
+        body = body.pipeThrough(new TransformStream({ transform(c, ctl) {
+          loaded += c.byteLength; progress({ progress: total ? (loaded / total) * 100 : 0, loaded, total }); ctl.enqueue(c);
+        } }));
+      }
+      await body.pipeTo(w);
+    } catch (e) {
+      console.warn("Impossible de garder " + n + " dans le navigateur", e);
+      try { await d.removeEntry(n); } catch (e2) {}
+    }
+  },
+};
+env.useCustomCache = true; env.customCache = OPFSCache;
+
+/* =====================================================================
+   OUTILS
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nb = " ";
+const fr = (x, d = 1) => x.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const mb = (b) => (b < 1e6 ? fr(b / 1e3, 0) + nb + "Ko" : fr(b / 1e6, b < 1e7 ? 1 : 0) + nb + "Mo");
+const pct = (p) => (p >= 0.995 ? fr(p * 100, 0) : p < 0.001 ? "<" + nb + "0,1" : fr(p * 100, p < 0.1 ? 1 : 0)) + nb + "%";
+const sleep0 = () => new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
+const frq = (s) => s.replace(/ ([?!:;])/g, nb + "$1");    // espace insécable avant ? ! : ;
+
+const WASM_THREADS = self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2))) : 1;
+if (env.backends.onnx && env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = WASM_THREADS;
+
+/* ---------- mise à l'échelle de la scène ---------- */
+const stage = $("stage");
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  stage.style.transform = "scale(" + s + ")";
+  stage.style.left = Math.max(0, (window.innerWidth - 1280 * s) / 2) + "px";
+  stage.style.top = Math.max(0, (window.innerHeight - 720 * s) / 2) + "px";
+}
+window.addEventListener("resize", fit); fit();
+
+/* =====================================================================
+   ÉTAT
+   ===================================================================== */
+const S = {
+  key: null, model: null, processor: null, tokenizer: null, device: null, dtype: null, eos: [], imgTok: null,
+  flo: null, floProc: null, floDevice: null,
+  busy: false, loading: false, loadingWhat: null, err: null,
+  src: null,           // image courante : { canvas, w, h, credit, photo }
+  photo: 0,
+  boxes: null,         // résultat Florence à dessiner
+  lastTiles: null,     // découpage réellement utilisé au dernier passage
+  log: [],             // mesures (pour le rapport de test)
+};
+let current = 1;
+
+/* =====================================================================
+   IMAGE COURANTE : galerie, import, webcam
+   ===================================================================== */
+const MAX_SIDE = 1024;
+function toCanvas(source, w, h) {
+  const s = Math.min(1, MAX_SIDE / Math.max(w, h));
+  const cv = document.createElement("canvas");
+  cv.width = Math.max(1, Math.round(w * s)); cv.height = Math.max(1, Math.round(h * s));
+  const ctx = cv.getContext("2d", { willReadFrequently: true });
+  ctx.drawImage(source, 0, 0, cv.width, cv.height);
+  return cv;
+}
+const imgCache = {};
+function loadImg(url) {
+  if (!imgCache[url]) imgCache[url] = new Promise((res, rej) => {
+    const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error("Image illisible : " + url)); im.src = url;
+  });
+  return imgCache[url];
+}
+async function photoCanvas(i) {
+  const im = await loadImg(IMG_DIR + PHOTOS[i].f);
+  return toCanvas(im, im.naturalWidth, im.naturalHeight);
+}
+function creditHTML(p) {
+  return "Photo&nbsp;: " + esc(p.t) + " — " + esc(p.a) + " · " + esc(p.l) + " · <a href=\"" + esc(p.u) + "\" target=\"_blank\" rel=\"noopener\">Wikimedia Commons</a>";
+}
+async function setPhoto(i) {
+  if (S.busy) return;
+  stopCam();
+  S.photo = i;
+  document.querySelectorAll(".thumb").forEach((t, k) => t.classList.toggle("sel", k === i));
+  const cv = await photoCanvas(i);
+  setSource(cv, creditHTML(PHOTOS[i]), i);
+}
+function setSource(cv, credit, photo) {
+  S.src = { canvas: cv, w: cv.width, h: cv.height, credit, photo };
+  if (photo == null) document.querySelectorAll(".thumb").forEach((t) => t.classList.remove("sel"));
+  $("credit").innerHTML = credit;
+  S.boxes = null; S.lastTiles = null;
+  $("labels").innerHTML = "";
+  markAllRow();
+  draw(); updateFormula();
+}
+
+PHOTOS.forEach((p, i) => {
+  const b = document.createElement("button");
+  b.className = "thumb"; b.title = p.t;
+  b.innerHTML = '<img alt="" src="' + IMG_DIR + p.f + '">';
+  b.addEventListener("click", () => setPhoto(i));
+  $("thumbs").appendChild(b);
+});
+
+/* import d'un fichier (bouton ou glisser-déposer) : lu ici, jamais envoyé */
+async function useFile(file) {
+  if (!file || S.busy) return;
+  if (!/^image\//.test(file.type)) { flashCredit("Ce fichier n’est pas une image."); return; }
+  stopCam();
+  try {
+    const bmp = await createImageBitmap(file);
+    const cv = toCanvas(bmp, bmp.width, bmp.height);
+    setSource(cv, "Votre image&nbsp;: " + esc(file.name) + " (" + bmp.width + "&nbsp;×&nbsp;" + bmp.height + "&nbsp;px) · elle reste sur cette machine", null);
+  } catch (e) { console.error(e); flashCredit("Impossible de lire cette image."); }
+}
+function flashCredit(msg) { $("credit").innerHTML = '<b style="color:#FFD2B0">' + esc(msg) + "</b>"; setTimeout(() => S.src && ($("credit").innerHTML = S.src.credit), 3500); }
+$("upBtn").addEventListener("click", () => $("upFile").click());
+$("upFile").addEventListener("change", (e) => { useFile(e.target.files[0]); e.target.value = ""; });
+const box = $("imgbox");
+["dragenter", "dragover"].forEach((t) => box.addEventListener(t, (e) => { e.preventDefault(); box.classList.add("dragging"); }));
+["dragleave", "drop"].forEach((t) => box.addEventListener(t, (e) => { e.preventDefault(); box.classList.remove("dragging"); }));
+box.addEventListener("drop", (e) => useFile(e.dataTransfer.files && e.dataTransfer.files[0]));
+
+/* webcam */
+let camStream = null;
+async function startCam() {
+  if (S.busy) return;
+  try {
+    camStream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 } }, audio: false });
+    $("cam").srcObject = camStream; $("cam").hidden = false; $("camctl").hidden = false;
+    $("credit").innerHTML = "Webcam&nbsp;: l’image reste sur cette machine.";
+  } catch (e) {
+    console.warn(e);
+    flashCredit(e && e.name === "NotAllowedError" ? "Accès à la webcam refusé." : "Pas de webcam disponible.");
+  }
+}
+function stopCam() {
+  if (camStream) camStream.getTracks().forEach((t) => t.stop());
+  camStream = null; $("cam").hidden = true; $("camctl").hidden = true;
+  if (S.src) $("credit").innerHTML = S.src.credit;
+}
+$("camBtn").addEventListener("click", startCam);
+$("camCancel").addEventListener("click", stopCam);
+$("snap").addEventListener("click", () => {
+  const v = $("cam");
+  if (!v.videoWidth) return;
+  const cv = toCanvas(v, v.videoWidth, v.videoHeight);
+  stopCam();
+  setSource(cv, "Photo de la webcam (" + cv.width + "&nbsp;×&nbsp;" + cv.height + "&nbsp;px) · elle reste sur cette machine", null);
+});
+
+/* =====================================================================
+   DÉCOUPAGE IMAGE → TUILES → TOKENS
+   Même calcul que Idefics3ImageProcessor (Transformers.js 4.3.2) :
+   1) l'image est redimensionnée pour que son grand côté = « taille » ;
+   2) avec les tuiles : agrandie aux multiples de 512, coupée en lignes × colonnes
+      de 512 × 512, plus une vue d'ensemble 512 × 512 ; sans tuiles : une seule image 512 × 512 ;
+   3) chaque 512 × 512 devient 64 tokens (8 × 8 carrés de 64 px).
+   ===================================================================== */
+function tilePlan(w0, h0, L, split) {
+  const f = Math.min(L / w0, L / h0);
+  const w = Math.floor(Number((w0 * f).toFixed(2))), h = Math.floor(Number((h0 * f).toFixed(2)));
+  if (!split) return { rows: 0, cols: 0, n: 1, tokens: TOKENS_PER_TILE, W: TILE, H: TILE, w, h };
+  const ar = w / h; let W, H;
+  if (w >= h) { W = Math.ceil(w / TILE) * TILE; H = Math.ceil(Math.floor(W / ar) / TILE) * TILE; }
+  else { H = Math.ceil(h / TILE) * TILE; W = Math.ceil(Math.floor(H * ar) / TILE) * TILE; }
+  if (H > TILE || W > TILE) {
+    const rows = Math.ceil(H / TILE), cols = Math.ceil(W / TILE);
+    return { rows, cols, n: rows * cols + 1, tokens: (rows * cols + 1) * TOKENS_PER_TILE, W, H, w, h };
+  }
+  return { rows: 0, cols: 0, n: 1, tokens: TOKENS_PER_TILE, W, H, w, h };
+}
+const settings = () => ({ split: $("splitSw").checked, L: Number($("edgeSel").value) });
+function currentPlan() { const s = settings(); return S.src ? tilePlan(S.src.w, S.src.h, s.L, s.split) : null; }
+
+function updateFormula() {
+  const P = currentPlan(); if (!P) return;
+  $("splitSw").parentElement.style.visibility = $("edgeSel").style.visibility = current === 3 ? "hidden" : "";
+  if (current === 3) {
+    $("formula").innerHTML = "Florence-2 écrase toujours l’image en 768&nbsp;×&nbsp;768&nbsp;px → <b>577 tokens d’image</b> (réglage fixe, pas de tuiles).";
+    return;
+  }
+  let html;
+  if (P.rows) html = P.rows + "&nbsp;×&nbsp;" + P.cols + " tuiles + 1 vue d’ensemble = " + P.n + " images de 512&nbsp;px → " +
+    P.n + "&nbsp;×&nbsp;64 = <b>" + P.tokens + " tokens d’image</b>";
+  else html = "Sans tuiles&nbsp;: toute l’image écrasée en 512&nbsp;×&nbsp;512&nbsp;px → <b>64 tokens d’image</b>";
+  html += '<br><span class="hint">1 petit carré = 1 token. Plus de détails = plus de tokens = plus lent' +
+    (S.secPerFrame ? "&nbsp;: ici, vision ≈ <b>" + fr(S.secPerFrame * P.n, 1) + "&nbsp;s</b> (" + fr(S.secPerFrame, 1) + "&nbsp;s par image de 512&nbsp;px)." : ".") + "</span>";
+  $("formula").innerHTML = html;
+}
+
+/* ---------- dessin de l'image et des surcouches ---------- */
+const view = $("view"), vctx = view.getContext("2d");
+const VW = view.width, VH = view.height;
+let imgRect = null;
+function draw() {
+  vctx.clearRect(0, 0, VW, VH);
+  vctx.fillStyle = "#EEF3F5"; vctx.fillRect(0, 0, VW, VH);
+  if (!S.src) return;
+  const { canvas, w, h } = S.src;
+  const s = Math.min(VW / w, (VH - 40) / h);       // garde de la place pour la ligne de crédit
+  const dw = w * s, dh = h * s, dx = (VW - dw) / 2, dy = (VH - 40 - dh) / 2;
+  imgRect = { dx, dy, dw, dh, s };
+  vctx.drawImage(canvas, dx, dy, dw, dh);
+  if (current === 3) { if (S.boxes) drawBoxes(); return; }
+  if ($("showGrid").checked) drawTiles();
+}
+function drawTiles() {
+  const P = currentPlan(); const { dx, dy, dw, dh } = imgRect;
+  const rows = P.rows || 1, cols = P.cols || 1;
+  const tw = dw / cols, th = dh / rows;
+  vctx.save();
+  // 8 × 8 tokens par tuile (traits fins)
+  vctx.strokeStyle = "rgba(255,255,255,.55)"; vctx.lineWidth = 1;
+  vctx.beginPath();
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    for (let k = 1; k < 8; k++) {
+      const x = dx + c * tw + (k * tw) / 8, y = dy + r * th + (k * th) / 8;
+      vctx.moveTo(x, dy + r * th); vctx.lineTo(x, dy + (r + 1) * th);
+      vctx.moveTo(dx + c * tw, y); vctx.lineTo(dx + (c + 1) * tw, y);
+    }
+  }
+  vctx.stroke();
+  // tuiles (traits épais orange)
+  vctx.strokeStyle = "#E8680A"; vctx.lineWidth = 5;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) vctx.strokeRect(dx + c * tw + 2.5, dy + r * th + 2.5, tw - 5, th - 5);
+  // numéro de tuile
+  vctx.font = "bold 26px Calibri, Segoe UI, sans-serif"; vctx.textBaseline = "top";
+  let k = 0;
+  for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+    k++;
+    const label = P.rows ? "tuile " + k : "512 × 512";
+    const tx = dx + c * tw + 10, ty = dy + r * th + 10, mw = vctx.measureText(label).width + 14;
+    vctx.fillStyle = "rgba(232,104,10,.92)"; vctx.fillRect(tx, ty, mw, 32);
+    vctx.fillStyle = "#fff"; vctx.fillText(label, tx + 7, ty + 3);
+  }
+  // vue d'ensemble (avec les tuiles) : petite vignette écrasée en carré
+  if (P.rows) {
+    const g = 150, gx = VW - g - 12, gy = 12;
+    vctx.fillStyle = "#fff"; vctx.fillRect(gx - 5, gy - 5, g + 10, g + 40);
+    vctx.drawImage(S.src.canvas, gx, gy, g, g);
+    vctx.strokeStyle = "rgba(255,255,255,.7)"; vctx.lineWidth = 1; vctx.beginPath();
+    for (let i = 1; i < 8; i++) { vctx.moveTo(gx + (i * g) / 8, gy); vctx.lineTo(gx + (i * g) / 8, gy + g); vctx.moveTo(gx, gy + (i * g) / 8); vctx.lineTo(gx + g, gy + (i * g) / 8); }
+    vctx.stroke();
+    vctx.strokeStyle = "#10394B"; vctx.lineWidth = 4; vctx.strokeRect(gx, gy, g, g);
+    vctx.fillStyle = "#10394B"; vctx.font = "bold 22px Calibri, Segoe UI, sans-serif";
+    vctx.fillText("+ vue d’ensemble", gx, gy + g + 6);
+  }
+  vctx.restore();
+}
+const BOX_COLORS = ["#E8680A", "#10394B", "#2E8B3E", "#C81E1E", "#7A4FA3", "#0F7C8C", "#B9530A", "#5A6B73"];
+function colorFor(label, labels) { return BOX_COLORS[labels.indexOf(label) % BOX_COLORS.length]; }
+function drawBoxes() {
+  const B = S.boxes; const { dx, dy, s } = imgRect;
+  const uniq = [...new Set(B.labels)];
+  vctx.save(); vctx.lineWidth = 4; vctx.font = "bold 19px Calibri, Segoe UI, sans-serif"; vctx.textBaseline = "top";
+  B.items.forEach((it, i) => {
+    const col = colorFor(B.labels[i], uniq);
+    vctx.strokeStyle = col; vctx.fillStyle = col;
+    let x0, y0;
+    if (it.length === 8) {                       // quadrilatère (OCR)
+      vctx.beginPath();
+      for (let k = 0; k < 4; k++) { const X = dx + it[2 * k] * s, Y = dy + it[2 * k + 1] * s; k ? vctx.lineTo(X, Y) : vctx.moveTo(X, Y); }
+      vctx.closePath(); vctx.stroke(); x0 = dx + it[0] * s; y0 = dy + it[1] * s;
+    } else {
+      x0 = dx + it[0] * s; y0 = dy + it[1] * s;
+      vctx.strokeRect(x0, y0, (it[2] - it[0]) * s, (it[3] - it[1]) * s);
+    }
+    const label = B.labels[i] || "?";
+    const mw = vctx.measureText(label).width + 12;
+    const ly = Math.max(0, y0 - 24);
+    vctx.fillRect(x0 - 2, ly, mw, 24);
+    vctx.fillStyle = "#fff"; vctx.fillText(label, x0 + 4, ly + 2);
+  });
+  vctx.restore();
+}
+$("showGrid").addEventListener("change", draw);
+$("splitSw").addEventListener("change", () => { setBusyUI(); draw(); updateFormula(); });
+$("edgeSel").addEventListener("change", () => { draw(); updateFormula(); });
+
+/* =====================================================================
+   ONGLETS
+   ===================================================================== */
+function showTab(n) {
+  current = n;
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", +b.dataset.tab === n));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab" + n));
+  $("showGrid").parentElement.style.visibility = n === 3 ? "hidden" : "";
+  draw(); updateFormula(); updateOverlay();
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(+b.dataset.tab)));
+
+/* =====================================================================
+   SURCOUCHE (introduction, chargement, erreurs)
+   ===================================================================== */
+const files = {};
+function resetFiles() { for (const k in files) delete files[k]; $("files").innerHTML = ""; }
+function updateOverlay() {
+  const ov = $("overlay");
+  if (S.loading) { ov.hidden = false; return; }
+  const needFlo = current === 3 && !S.flo, needVlm = current !== 3 && !S.model;
+  if (!needFlo && !needVlm) { ov.hidden = true; return; }
+  ov.hidden = false;
+  resetFiles();
+  $("err").hidden = !S.err || S.err.what !== (needFlo ? "flo" : "vlm");
+  if (!$("err").hidden) $("err").innerHTML = S.err.html;
+  $("tryCpu").hidden = $("err").hidden || S.err.device === "wasm";
+  if (needFlo) {
+    $("ovTitle").textContent = "Florence-2" + nb + ": un spécialiste de la détection";
+    $("ovHint").innerHTML = "Un deuxième modèle, différent (Microsoft, licence MIT)&nbsp;: il ne converse pas, il exécute des tâches fixes&nbsp;: légende, <b>boîtes autour des objets</b>, lecture de texte. Environ " +
+      (S.device === "wasm" || $("engineSel").value === "wasm" ? "250" : "360") + "&nbsp;Mo, téléchargés une seule fois.";
+    $("ovLoad").textContent = "Charger Florence-2";
+  } else {
+    $("ovTitle").textContent = "Un petit modèle de vision, sur votre machine";
+    $("ovHint").innerHTML = "SmolVLM (Hugging&nbsp;Face, licence Apache&nbsp;2.0)&nbsp;: un encodeur d’images + un tout petit modèle de langage. " +
+      "Choisissez une taille en haut, puis «&nbsp;Charger le modèle&nbsp;». Les poids sont téléchargés une seule fois puis gardés dans le navigateur&nbsp;: tout le calcul se fait ici. " +
+      "<br>En attendant, choisissez une photo à gauche et regardez comment elle sera découpée en tokens.";
+    $("ovLoad").textContent = "Charger " + MODELS[$("modelSel").value].label;
+  }
+  $("ovBtns").hidden = false; $("ovLoad").hidden = false;
+}
+function showLoading(title, hint) {
+  resetFiles();
+  $("ovTitle").textContent = title; $("ovHint").innerHTML = hint;
+  $("err").hidden = true; $("ovBtns").hidden = true;
+  $("overlay").hidden = false;
+}
+function progressCb(e) {
+  if (!e.file) return;
+  let f = files[e.file];
+  if (!f) {
+    const row = document.createElement("div");
+    row.className = "frow";
+    row.innerHTML = '<span class="fn"></span><span class="track"><span class="fill"></span></span><span class="mb"></span>';
+    row.querySelector(".fn").textContent = e.file;
+    $("files").appendChild(row);
+    f = files[e.file] = { row, loaded: 0, total: 0, done: false };
+  }
+  if (e.status === "progress") { f.loaded = e.loaded || 0; f.total = e.total || f.total; }
+  if (e.status === "done") { f.done = true; if (f.total) f.loaded = f.total; }
+  const p = f.total ? Math.min(100, (f.loaded / f.total) * 100) : f.done ? 100 : 0;
+  f.row.querySelector(".fill").style.width = p + "%";
+  f.row.querySelector(".mb").textContent = f.total ? mb(f.loaded) + " / " + mb(f.total) : f.done ? "prêt" : "…";
+  f.row.classList.toggle("done", f.done);
+  let L = 0, T = 0;
+  for (const k in files) { L += files[k].loaded; T += files[k].total; }
+  const P = T ? (L / T) * 100 : 0;
+  $("progFill").style.width = P + "%";
+  $("progTxt").innerHTML = "Téléchargement&nbsp;: <b>" + mb(L) + " / " + mb(T) + "</b> (" + fr(P, 0) + nb + "%)";
+}
+function totalBytes() { let T = 0; for (const k in files) T += files[k].total; return T; }
+
+function friendlyError(err) {
+  const m = String(err && (err.message || err)) + "";
+  if (/memory|bad_alloc|allocation|OOM|out of memory|Aborted\(\)|RangeError/i.test(m)) return "Pas assez de mémoire sur cette machine pour ce modèle.";
+  if (/fetch|network|Failed to load|ERR_|offline|NetworkError|Load failed|404|connect/i.test(m)) return "Impossible de télécharger le modèle (pas de réseau, ou Hugging Face injoignable).";
+  if (/webgpu|GPUDevice|adapter|device lost/i.test(m)) return "La carte graphique n’a pas pu faire tourner le modèle.";
+  return "Le modèle n’a pas pu être chargé.";
+}
+
+async function pickBackend(forceCpu) {
+  if (!forceCpu && navigator.gpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) return { device: "webgpu", f16: adapter.features.has("shader-f16") };
+    } catch (e) { /* pas de WebGPU utilisable */ }
+  }
+  return { device: "wasm", f16: false };
+}
+function dtypeLabel(d) { const v = [...new Set(Object.values(d))]; return v.join("/"); }
+
+/* =====================================================================
+   CHARGEMENT DE SMOLVLM
+   ===================================================================== */
+async function loadVlm(key, forceCpu) {
+  if (S.loading || S.busy) return;
+  const M = MODELS[key];
+  S.loading = true; S.err = null; setBusyUI();
+  const be = await pickBackend(forceCpu || $("engineSel").value === "wasm");
+  if (S.model) { try { await S.model.dispose(); } catch (e) {} S.model = null; }
+  S.secPerFrame = null;
+  $("devBadge").className = "badge"; $("devBadge").textContent = "Chargement…";
+  $("prog").classList.remove("ok");
+  showLoading("Chargement de " + M.label, "Téléchargé une seule fois depuis Hugging&nbsp;Face, puis gardé dans le navigateur. La deuxième fois, cela prend quelques secondes.");
+  const t0 = performance.now();
+  let dtype = be.device === "webgpu" && be.f16 ? M.gpu : M.cpu;
+  if (be.device === "webgpu" && !be.f16) dtype = { ...M.gpu, embed_tokens: "fp32" };
+  try {
+    S.processor = await AutoProcessor.from_pretrained(M.id, { progress_callback: progressCb });
+    S.tokenizer = S.processor.tokenizer;
+    try {
+      S.model = await AutoModelForImageTextToText.from_pretrained(M.id, { device: be.device, dtype, progress_callback: progressCb });
+    } catch (e) {
+      if (be.device !== "webgpu") throw e;
+      console.warn("WebGPU a échoué, repli sur le processeur", e);
+      $("ovHint").innerHTML = "La carte graphique n’a pas accepté le modèle&nbsp;: on passe au processeur (WASM).";
+      be.device = "wasm"; dtype = M.cpu;
+      S.model = await AutoModelForImageTextToText.from_pretrained(M.id, { device: be.device, dtype, progress_callback: progressCb });
+    }
+    S.key = key; S.device = be.device; S.dtype = dtype;
+    S.eos = collectEos();
+    S.imgTok = S.tokenizer.convert_tokens_to_ids(["<image>"])[0];
+    $("ovTitle").textContent = "Préparation du modèle…";
+    $("ovHint").innerHTML = "Premier passage à vide pour préparer les calculs.";
+    await warmupVlm();
+    const secs = (performance.now() - t0) / 1000;
+    $("prog").classList.add("ok"); $("progFill").style.width = "100%";
+    S.readyHTML = $("progTxt").innerHTML = "<b>" + M.label + "</b> prêt · " + mb(totalBytes()) + " · " + fr(secs, 0) + nb + "s";
+    S.vlmBadge = (S.device === "webgpu" ? "Carte graphique (WebGPU)" : "Processeur (WASM)") + " <small>· " + dtypeLabel(S.dtype) +
+      (S.device === "wasm" ? " · " + WASM_THREADS + " cœur" + (WASM_THREADS > 1 ? "s" : "") : "") + "</small>";
+    $("devBadge").className = "badge on"; $("devBadge").innerHTML = S.vlmBadge;
+    renderTokens(currentSpec(), null);
+  } catch (err) {
+    console.error(err);
+    if (S.model) { try { await S.model.dispose(); } catch (e) {} }
+    S.model = null;
+    $("devBadge").className = "badge"; $("devBadge").textContent = "Aucun modèle chargé";
+    $("progTxt").innerHTML = "Échec du chargement.";
+    S.err = { what: "vlm", device: be.device, html: esc(friendlyError(err)) + "<small>" + esc(String(err && (err.message || err)).slice(0, 220)) + "</small>" };
+  } finally {
+    S.loading = false; setBusyUI(); updateOverlay();
+  }
+}
+function collectEos() {
+  const ids = new Set();
+  const add = (x) => { if (x == null) return; (Array.isArray(x) ? x : [x]).forEach((v) => v != null && ids.add(Number(v))); };
+  add(S.model.generation_config && S.model.generation_config.eos_token_id);
+  add(S.model.config && S.model.config.text_config && S.model.config.text_config.eos_token_id);
+  add(S.tokenizer.eos_token_id);
+  for (const t of EXTRA_EOS) {
+    const id = S.tokenizer.convert_tokens_to_ids([t])[0];
+    if (id != null && id !== S.tokenizer.unk_token_id) add(id);
+  }
+  return [...ids];
+}
+async function warmupVlm() {
+  const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+  const c = cv.getContext("2d"); c.fillStyle = "#888"; c.fillRect(0, 0, 64, 64);
+  const inputs = await prepare("Hi", cv, { split: false, L: 512 });
+  await S.model.generate({ ...inputs, max_new_tokens: 1, do_sample: false });
+}
+$("loadBtn").addEventListener("click", () => loadVlm($("modelSel").value));
+$("ovLoad").addEventListener("click", () => (current === 3 ? loadFlo() : loadVlm($("modelSel").value)));
+$("tryCpu").addEventListener("click", () => { $("engineSel").value = "wasm"; current === 3 ? loadFlo(true) : loadVlm($("modelSel").value, true); });
+$("modelSel").addEventListener("change", updateOverlay);
+
+/* ---------- préparation des entrées : image + consigne ---------- */
+async function prepare(prompt, canvas, set) {
+  const messages = [{ role: "user", content: [{ type: "image" }, { type: "text", text: prompt }] }];
+  const text = S.processor.apply_chat_template(messages, { add_generation_prompt: true });
+  const ip = S.processor.image_processor;
+  ip.size = { longest_edge: set.L };                       // 1) taille du grand côté
+  const raw = RawImage.fromCanvas(canvas);
+  return await S.processor(text, [raw], { do_image_splitting: set.split });   // 2) tuiles ou non
+}
+function countImageTokens(inputs) {
+  const d = inputs.input_ids.data, id = BigInt(S.imgTok); let n = 0;
+  for (let i = 0; i < d.length; i++) if (d[i] === id) n++;
+  return n;
+}
+
+/* =====================================================================
+   GÉNÉRATION AVEC LES VRAIES PROBABILITÉS (même sonde que petit-llm.html)
+   Un LogitsProcessor reçoit les logits bruts à chaque pas : on calcule softmax(logits / T),
+   on garde le top 8 pour les barres, on tire le token nous-mêmes, puis on masque tous
+   les autres pour que l'échantillonneur glouton de la bibliothèque prenne ce token.
+   ===================================================================== */
+function topN(p, n) {
+  const idx = new Int32Array(n).fill(-1), val = new Float32Array(n).fill(-1);
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
+    if (v <= val[n - 1]) continue;
+    let j = n - 1;
+    while (j > 0 && val[j - 1] < v) { val[j] = val[j - 1]; idx[j] = idx[j - 1]; j--; }
+    val[j] = v; idx[j] = i;
+  }
+  return Array.from(idx).filter((i) => i >= 0);
+}
+function softmaxT(z, T) {
+  let m = -Infinity; for (let i = 0; i < z.length; i++) if (z[i] > m) m = z[i];
+  const p = new Float32Array(z.length), t = T > 0 ? T : 1;
+  let s = 0; for (let i = 0; i < z.length; i++) { const e = Math.exp((z[i] - m) / t); p[i] = e; s += e; }
+  for (let i = 0; i < z.length; i++) p[i] /= s;
+  return p;
+}
+class ProbeSampler extends LogitsProcessor {
+  constructor(run) { super(); this.run = run; }
+  _call(input_ids, logits) {
+    const run = this.run, z = logits.data;
+    let chosen;
+    if (run.aborted) chosen = S.eos[0];
+    else {
+      const raw = Float32Array.from(z);
+      if (run.firstRaw == null) run.firstRaw = raw;            // logits du 1er token (onglet 2)
+      const w = Float32Array.from(raw);
+      if (run.penalty) for (const id of new Set(run.ids)) w[id] = w[id] > 0 ? w[id] / run.penalty : w[id] * run.penalty;
+      const T = run.T != null ? run.T : temperature();
+      const p = softmaxT(w, T);
+      if (T <= 0) chosen = topN(p, 1)[0];
+      else {
+        const best = topN(p, 40);                               // tirage parmi les 40 meilleurs
+        let s = 0; for (const id of best) s += p[id];
+        const r = Math.random() * s; let acc = 0; chosen = best[best.length - 1];
+        for (const id of best) { acc += p[id]; if (acc >= r) { chosen = id; break; } }
+      }
+      if (run.onStep) run.onStep({ raw: w, p, T, chosen });
+      else run.ids.push(chosen);
+    }
+    z.fill(-Infinity); z[chosen] = 0;
+    return logits;
+  }
+}
+const temperature = () => Number($("temp").value);
+const dec = (ids, skip = false) => (ids.length ? S.tokenizer.decode(ids, { skip_special_tokens: skip }) : "");
+function tokenHTML(id, prevIds) {
+  if (S.eos.includes(id)) return '<span class="spec">[fin]</span>';
+  const ctx = prevIds.slice(-3);
+  const base = dec(ctx).replace(/�+$/, "");
+  let t = dec(ctx.concat([id]));
+  t = t.startsWith(base) ? t.slice(base.length) : dec([id]);
+  if (t === "") t = dec([id]);
+  if (/^<.*>$/.test(t)) return '<span class="spec">' + esc(t) + "</span>";
+  return esc(t).replace(/ /g, "\u0001·\u0002").replace(/\n/g, "\u0001↵\u0002")
+    .replace(/\u0001/g, '<span class="sp">').replace(/\u0002/g, "</span>").replace(/�/g, '<span class="spec">(octet)</span>');
+}
+
+/* exécute une génération ; renvoie l'objet « run » avec les mesures */
+let RUN = null;
+async function runVlm(prompt, opts) {
+  const set = settings();
+  const run = RUN = { aborted: false, ids: [], steps: 0, T: opts.T, penalty: opts.penalty, onStep: opts.onStep, firstRaw: null,
+                      t0: performance.now(), tPrep: null, tVis: null, tFirst: null, endReason: null };
+  const model = S.model;
+  // chronomètre de l'encodeur d'images
+  const origEnc = model.encode_image;
+  model.encode_image = async function (inputs) {
+    const t = performance.now(); const r = await origEnc.call(this, inputs); run.tVis = performance.now() - t; return r;
+  };
+  const origForward = model.forward; let nF = 0;
+  model.forward = async function (inputs) { if (nF++ > 0) await sleep0(); return origForward.call(this, inputs); };
+  const stopper = new InterruptableStoppingCriteria(); run.stopper = stopper;
+  try {
+    const inputs = await prepare(prompt, opts.canvas || S.src.canvas, set);
+    run.tPrep = performance.now() - run.t0;
+    run.imageTokens = countImageTokens(inputs);
+    run.promptTokens = inputs.input_ids.dims.at(-1);
+    run.rows = inputs.rows ? inputs.rows[0][0] : 0; run.cols = inputs.cols ? inputs.cols[0][0] : 0;
+    run.set = set;
+    if (!opts.canvas) S.lastTiles = { rows: run.rows, cols: run.cols };
+    await sleep0();
+    await model.generate({
+      ...inputs, max_new_tokens: opts.maxNew, do_sample: false, repetition_penalty: 1.0, top_k: 0,
+      eos_token_id: S.eos, logits_processor: [new ProbeSampler(run)], stopping_criteria: [stopper],
+    });
+    if (run.tVis != null) { S.secPerFrame = run.tVis / 1000 / (run.rows ? run.rows * run.cols + 1 : 1); updateFormula(); }
+    const lastId = run.ids[run.ids.length - 1];
+    run.endReason = run.aborted ? "stop" : S.eos.includes(lastId) ? "eos" : "max";
+  } finally {
+    model.encode_image = origEnc; model.forward = origForward;
+    RUN = null;
+  }
+  run.total = performance.now() - run.t0;
+  S.log.push({ model: S.key, device: S.device, split: set.split, L: set.L, imageTokens: run.imageTokens, promptTokens: run.promptTokens,
+               prepS: +(run.tPrep / 1000).toFixed(2), visionS: run.tVis != null ? +(run.tVis / 1000).toFixed(2) : null,
+               firstS: run.tFirst != null ? +((run.tFirst - run.t0) / 1000).toFixed(2) : null, tps: run.tps ? +run.tps.toFixed(1) : null, n: run.ids.length });
+  return run;
+}
+function timingHTML(run) {
+  const parts = [];
+  parts.push("<b>" + run.imageTokens + "</b> tokens d’image + " + (run.promptTokens - run.imageTokens) + " de texte");
+  if (run.tVis != null) parts.push("vision <b>" + fr(run.tVis / 1000, 2) + nb + "s</b>");
+  if (run.tFirst != null) parts.push("1er token après <b>" + fr((run.tFirst - run.t0) / 1000, 2) + nb + "s</b>");
+  return parts.join(" · ");
+}
+
+/* =====================================================================
+   ONGLET 1 : DÉCRIRE
+   ===================================================================== */
+const V1 = { ans: $("ans1"), bars: $("bars1"), stats: $("stats1"), head: $("bh1"), foot: $("bf1"), n: 8, lastStep: null };
+PRESETS_1.forEach((q) => {
+  const b = document.createElement("button");
+  b.className = "btn chip"; b.innerHTML = esc(frq(q.fr)); b.title = q.en;
+  b.addEventListener("click", () => { $("q1").value = q.en; start1(); });
+  $("presets1").appendChild(b);
+});
+function drawBars(view, step) {
+  const T = temperature(), n = view.n;
+  if (step.T !== T) { step.p = softmaxT(step.raw, T); step.T = T; }
+  const p = step.p, top = topN(p, n);
+  const inTop = top.includes(step.chosen);
+  const rows = top.slice(0, inTop ? n : n - 1);
+  if (!inTop) rows.push(step.chosen);
+  const max = Math.max(p[top[0]], 1e-9);
+  view.bars.innerHTML = rows.map((id) =>
+    '<div class="prow' + (id === step.chosen ? " chosen" : "") + '"><span class="tk">' + tokenHTML(id, step.prev) +
+    '</span><span class="track"><span class="fill" style="width:' + ((p[id] / max) * 100).toFixed(1) + '%"></span></span>' +
+    '<span class="pct">' + pct(p[id]) + "</span></div>").join("");
+  view.head.textContent = T <= 0 ? "Probabilité · on prend la 1re" : "Probabilité (T = " + fr(T, 2).replace(/0$/, "") + ")";
+  let cover = 0; for (const id of top) cover += p[id];
+  view.foot.innerHTML = "Ces " + n + " candidats couvrent <b>" + fr(cover * 100, 0) + nb + "%</b> des " + p.length.toLocaleString("fr-FR") +
+    " tokens du vocabulaire. Pénalité de répétition 1,1.";
+}
+function clearBars(view) {
+  view.lastStep = null;
+  view.bars.innerHTML = Array.from({ length: view.n }, () => '<div class="prow blank"><span class="tk"></span><span class="track"></span><span class="pct"></span></div>').join("");
+  view.foot.textContent = "";
+}
+function renderAnswer(view, run, final) {
+  const ids = run.ids.filter((id) => !S.eos.includes(id));
+  let before = dec(ids.slice(0, -1), true).replace(/�+$/, ""), all = dec(ids, true).replace(/�+$/, "");
+  let lastTxt = all.startsWith(before) ? all.slice(before.length) : "";
+  if (!all.startsWith(before)) before = all;
+  let html = esc(before.replace(/^\s+/, "")) + (lastTxt && !final ? '<span class="last">' + esc(lastTxt) + "</span>" : esc(lastTxt));
+  if (final) {
+    if (run.endReason === "eos") html += '<span class="endtag">fin</span>';
+    else if (run.endReason === "max") html += '<span class="endtag cut">limite de longueur</span>';
+    else if (run.endReason === "stop") html += '<span class="endtag cut">arrêté</span>';
+  }
+  view.ans.innerHTML = html; view.ans.scrollTop = view.ans.scrollHeight;
+}
+function renderStats(view, run) {
+  const n = run.ids.filter((id) => !S.eos.includes(id)).length;
+  const parts = ["<span><b>" + n + "</b> token" + (n > 1 ? "s" : "") + " écrits</span>"];
+  if (run.tFirst != null) parts.push("<span>1er token après <b>" + fr((run.tFirst - run.t0) / 1000, 1) + nb + "s</b></span>");
+  if (run.steps > 1) {
+    run.tps = (run.steps - 1) / ((performance.now() - run.tFirst) / 1000);
+    parts.push('<span class="speed"><b>' + fr(run.tps) + nb + "tokens/s</b></span>");
+  }
+  view.stats.innerHTML = parts.join("");
+}
+async function start1() {
+  const q = $("q1").value.trim();
+  if (!q || !S.model || S.busy || !S.src) return;
+  S.busy = true; setBusyUI();
+  const V = V1;
+  V.ans.innerHTML = '<span class="empty">Lecture de l’image…</span>'; V.stats.innerHTML = ""; clearBars(V);
+  $("timing").innerHTML = "Découpage de l’image et passage dans l’encodeur de vision…";
+  let run;
+  try {
+    run = await runVlm(q, {
+      maxNew: 160, penalty: REPETITION,
+      onStep: ({ raw, p, T, chosen }) => {
+        const r = RUN;
+        r.steps++;
+        if (r.tFirst == null) { r.tFirst = performance.now(); $("timing").innerHTML = timingHTML(r); draw(); }
+        const prev = r.ids.slice(); r.ids.push(chosen);
+        V.lastStep = { raw, p, T, chosen, prev };
+        drawBars(V, V.lastStep); renderAnswer(V, r); renderStats(V, r);
+      },
+    });
+    renderAnswer(V, run, true); renderStats(V, run);
+    S.log[S.log.length - 1].tps = run.tps ? +run.tps.toFixed(1) : null;
+    S.log[S.log.length - 1].firstS = run.tFirst != null ? +((run.tFirst - run.t0) / 1000).toFixed(2) : null;
+    S.log[S.log.length - 1].text = dec(run.ids.filter((id) => !S.eos.includes(id)), true).trim();
+    $("timing").innerHTML = timingHTML(run) + (run.tps ? " · <b>" + fr(run.tps) + nb + "tokens/s</b>" : "");
+  } catch (err) {
+    console.error(err);
+    V.ans.innerHTML = '<div class="err">' + esc(friendlyError(err).replace("chargé", "utilisé")) + "<small>" + esc(String(err.message || err).slice(0, 200)) + "</small></div>";
+  } finally { S.busy = false; setBusyUI(); }
+}
+function stopRun() { if (RUN) { RUN.aborted = true; RUN.stopper.interrupt(); } S.stopAll = true; }
+$("gen1").addEventListener("click", start1);
+$("stop1").addEventListener("click", stopRun);
+$("q1").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start1(); } });
+$("temp").addEventListener("input", () => {
+  $("tval").textContent = fr(temperature(), 2).replace(/0$/, "");
+  if (V1.lastStep) drawBars(V1, V1.lastStep);
+});
+
+/* =====================================================================
+   ONGLET 2 : MINI-SAGAI (probabilité du « oui »)
+   On lit les logits du TOUT PREMIER token de la réponse et on compare deux groupes de tokens :
+   « Yes » / « No » (avec ou sans espace, majuscule ou non), ou « Urban » / « Rural ».
+   Jauge = p(A) / (p(A) + p(B)). On affiche aussi la part de probabilité couverte par A + B.
+   ===================================================================== */
+const tokCache = {};
+function formTokens(forms) {
+  const key = forms.join("|");
+  if (!tokCache[key]) {
+    const out = [], seen = new Set();
+    for (const f of forms) {
+      const ids = S.tokenizer.encode(f, { add_special_tokens: false });
+      if (ids.length === 1 && !seen.has(ids[0])) { seen.add(ids[0]); out.push({ id: ids[0], s: f }); }
+    }
+    tokCache[key] = out;
+  }
+  return tokCache[key];
+}
+function twoFrom(raw, spec) {
+  const p = softmaxT(raw, 1);
+  let pa = 0, pb = 0;
+  const A = formTokens(spec.a.forms).map((t) => { pa += p[t.id]; return { ...t, p: p[t.id] }; });
+  const B = formTokens(spec.b.forms).map((t) => { pb += p[t.id]; return { ...t, p: p[t.id] }; });
+  const top = topN(p, 3).map((id) => ({ id, s: dec([id]), p: p[id] }));
+  return { pa, pb, share: pa / Math.max(pa + pb, 1e-30), A, B, top };
+}
+const tokShow = (s) => esc(JSON.stringify(s).slice(1, -1)).replace(/ /g, "·");
+function renderTokens(spec, r) {
+  if (!S.tokenizer) return;
+  const side = (list, cls) => {
+    const L = (r ? list.slice().sort((x, y) => y.p - x.p) : list).slice(0, 2);
+    return L.map((t) => '<div class="tt ' + cls + '"><code>' + tokShow(t.s) + "</code><span>n°&nbsp;" + t.id + (r ? " · " + pct(t.p) : "") + "</span></div>")
+;
+  };
+  const a = side(r ? r.A : formTokens(spec.a.forms), "y"), b = side(r ? r.B : formTokens(spec.b.forms), "n");
+  let html = ""; for (let i = 0; i < Math.max(a.length, b.length); i++) html += (a[i] || "<div></div>") + (b[i] || "<div></div>");
+  $("toktab").innerHTML = html;
+}
+function resetGauge(spec) {
+  $("gy").style.width = "50%"; $("gn").style.width = "50%";
+  $("gy").textContent = spec.a.fr + " ?"; $("gn").textContent = spec.b.fr + " ?";
+}
+function setGauge(r, spec) {
+  const y = r.share, A = spec.a.fr, B = spec.b.fr;
+  $("gy").style.width = (y * 100).toFixed(1) + "%"; $("gn").style.width = ((1 - y) * 100).toFixed(1) + "%";
+  $("gy").textContent = y > 0.14 ? A + " " + pct(y) : ""; $("gn").textContent = y < 0.86 ? B + " " + pct(1 - y) : "";
+  const cover = r.pa + r.pb, a = A.toLowerCase(), b = B.toLowerCase();
+  let v = y >= 0.8 ? "Le modèle répond <b>" + a + "</b> sans hésiter." : y <= 0.2 ? "Le modèle répond <b>" + b + "</b> sans hésiter." :
+          y >= 0.5 ? "Plutôt " + a + ", mais <b>le modèle hésite</b>." : "Plutôt " + b + ", mais <b>le modèle hésite</b>.";
+  if (cover < 0.5) v = "<b>Attention</b>&nbsp;: le modèle voulait surtout écrire «&nbsp;" + esc(r.top[0].s.trim()) + "&nbsp;» (" + pct(r.top[0].p) + ")&nbsp;; " + v.charAt(0).toLowerCase() + v.slice(1);
+  v += ' <span class="hint">«&nbsp;' + a + "&nbsp;» + «&nbsp;" + b + "&nbsp;» = " + pct(cover) + " de la probabilité du 1er token.</span>";
+  $("gverdict").innerHTML = v;
+  renderTokens(spec, r);
+}
+const YESNO = { suffix: YN_SUFFIX, a: { fr: "OUI", forms: YES_FORMS }, b: { fr: "NON", forms: NO_FORMS } };
+let curQ = QUESTIONS[0];
+QUESTIONS.forEach((q) => {
+  const b = document.createElement("button");
+  b.className = "btn chip"; b.innerHTML = esc(frq(q.fr)) + '<span class="en">' + esc(q.en) + "</span>";
+  b.addEventListener("click", () => { curQ = q; markQ(); $("q2").value = ""; start2(); });
+  $("qgrid").appendChild(b);
+});
+function markQ() { document.querySelectorAll("#qgrid .btn").forEach((b, i) => b.classList.toggle("sel", QUESTIONS[i] === curQ)); }
+// la question en cours, avec ses deux groupes de tokens
+function currentSpec() {
+  const free = $("q2").value.trim();
+  if (free) { curQ = { fr: free, en: free.replace(/\s*(answer (with )?yes or no\.?)\s*$/i, "") }; markQ(); }
+  const base = curQ.a ? curQ : { ...curQ, ...YESNO };
+  return { ...base, prompt: base.en + (base.suffix || YN_SUFFIX) };
+}
+function specTitle(spec, extra) { return esc(frq(spec.fr)) + ' <span class="en">' + esc(spec.prompt) + "</span>" + (extra || ""); }
+async function askTwo(spec, canvas, maxNew) {
+  const run = await runVlm(spec.prompt, { maxNew, T: 0, canvas, onStep: null });
+  return { run, r: twoFrom(run.firstRaw, spec), answer: dec(run.ids.filter((id) => !S.eos.includes(id)), true).trim() };
+}
+async function start2() {
+  if (!S.model || S.busy || !S.src) return;
+  const spec = currentSpec();
+  S.busy = true; setBusyUI();
+  $("gq").innerHTML = specTitle(spec);
+  resetGauge(spec);
+  renderTokens(spec, null);
+  $("gverdict").innerHTML = '<span class="hint">Le modèle regarde l’image…</span>';
+  $("timing").innerHTML = "Découpage de l’image et passage dans l’encodeur de vision…";
+  try {
+    const { run, r, answer } = await askTwo(spec, null, 6);
+    setGauge(r, spec);
+    $("gverdict").insertAdjacentHTML("beforeend", '<br><span class="hint">Réponse écrite par le modèle&nbsp;: <b>' + esc(answer || "(rien)") + "</b></span>");
+    $("timing").innerHTML = timingHTML(run) + " · réponse en <b>" + fr(run.total / 1000, 2) + nb + "s</b>";
+    Object.assign(S.log[S.log.length - 1], { share: +r.share.toFixed(4), cover: +(r.pa + r.pb).toFixed(4), q: spec.prompt, photo: S.src.photo, answer });
+    draw();
+  } catch (err) {
+    console.error(err);
+    $("gverdict").innerHTML = '<span class="err">' + esc(friendlyError(err).replace("chargé", "utilisé")) + "</span>";
+  } finally { S.busy = false; setBusyUI(); }
+}
+$("gen2").addEventListener("click", start2);
+$("q2").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start2(); } });
+
+/* même question sur toutes les photos */
+const ALL = { spec: null, res: [] };
+function renderAll() {
+  const A = ALL.spec ? ALL.spec.a.fr.toLowerCase() : "oui";
+  $("allrows").innerHTML = PHOTOS.map((p, i) => {
+    const r = ALL.res[i];
+    const bar = r ? '<div class="ab"><span class="y" style="width:' + (r.share * 100).toFixed(1) + '%"></span><span class="n" style="width:' + ((1 - r.share) * 100).toFixed(1) + '%"></span></div>'
+                  : '<div class="ab"></div>';
+    return '<div class="arow' + (S.src && S.src.photo === i ? " cur" : "") + '" data-i="' + i + '"><img alt="" src="' + IMG_DIR + p.f + '"><div><div class="an">' +
+      (r ? '<span class="ap">' + pct(r.share) + " " + A + "</span> · " : "") + esc(p.t) + "</div>" + bar + "</div></div>";
+  }).join("");
+  $("allrows").querySelectorAll(".arow").forEach((el) => el.addEventListener("click", () => setPhoto(+el.dataset.i)));
+}
+function markAllRow() { document.querySelectorAll(".arow").forEach((el) => el.classList.toggle("cur", S.src && S.src.photo === +el.dataset.i)); }
+async function startAll() {
+  if (!S.model || S.busy) return;
+  const spec = currentSpec();
+  S.busy = true; S.allRunning = true; S.stopAll = false; setBusyUI();
+  ALL.spec = spec; ALL.res = []; renderAll();
+  $("gq").innerHTML = specTitle(spec, " · 8 photos");
+  resetGauge(spec); $("toktab").innerHTML = "";
+  const t0 = performance.now();
+  try {
+    for (let i = 0; i < PHOTOS.length && !S.stopAll; i++) {
+      document.querySelectorAll(".arow").forEach((el) => el.classList.toggle("cur", +el.dataset.i === i));
+      const cv = await photoCanvas(i);
+      const { r } = await askTwo(spec, cv, 1);
+      ALL.res[i] = r; renderAll();
+      document.querySelectorAll(".arow").forEach((el) => el.classList.toggle("cur", +el.dataset.i === i));
+      Object.assign(S.log[S.log.length - 1], { share: +r.share.toFixed(4), cover: +(r.pa + r.pb).toFixed(4), q: spec.prompt, photo: i, top: r.top[0].s });
+    }
+    $("gverdict").innerHTML = '<span class="hint">8 photos en ' + fr((performance.now() - t0) / 1000, 1) + nb + "s. Cliquez une ligne pour voir la photo.</span>";
+  } catch (err) {
+    console.error(err);
+    $("gverdict").innerHTML = '<span class="err">' + esc(friendlyError(err).replace("chargé", "utilisé")) + "</span>";
+  } finally { S.busy = false; S.allRunning = false; setBusyUI(); markAllRow(); }
+}
+$("allBtn").addEventListener("click", startAll);
+
+/* =====================================================================
+   ONGLET 3 : FLORENCE-2 (détection d'objets, légendes, OCR)
+   ===================================================================== */
+async function loadFlo(forceCpu) {
+  if (S.loading || S.busy) return;
+  S.loading = true; S.err = null; setBusyUI();
+  const be = await pickBackend(forceCpu || $("engineSel").value === "wasm");
+  let dtype = be.device === "webgpu" ? (be.f16 ? FLO.gpu16 : FLO.gpu32) : FLO.cpu;
+  showLoading("Chargement de Florence-2", "Un deuxième modèle, téléchargé une seule fois puis gardé dans le navigateur.");
+  const t0 = performance.now();
+  try {
+    S.floProc = await AutoProcessor.from_pretrained(FLO.id, { progress_callback: progressCb });
+    try {
+      S.flo = await Florence2ForConditionalGeneration.from_pretrained(FLO.id, { device: be.device, dtype, progress_callback: progressCb });
+    } catch (e) {
+      if (be.device !== "webgpu") throw e;
+      console.warn("WebGPU a échoué pour Florence-2, repli sur le processeur", e);
+      be.device = "wasm"; dtype = FLO.cpu;
+      S.flo = await Florence2ForConditionalGeneration.from_pretrained(FLO.id, { device: be.device, dtype, progress_callback: progressCb });
+    }
+    S.floDevice = be.device; S.floDtype = dtype;
+    $("ovTitle").textContent = "Préparation du modèle…"; $("ovHint").innerHTML = "Premier passage à vide.";
+    const cv = document.createElement("canvas"); cv.width = 64; cv.height = 64;
+    const inputs = await S.floProc(RawImage.fromCanvas(cv), "<CAPTION>");
+    await S.flo.generate({ ...inputs, max_new_tokens: 1 });
+    const secs = (performance.now() - t0) / 1000;
+    S.floReady = "<b>Florence-2</b> prêt · " + mb(totalBytes()) + " · " + fr(secs, 0) + nb + "s · " + (S.floDevice === "webgpu" ? "WebGPU" : "WASM") + " " + dtypeLabel(dtype);
+    $("progTxt").innerHTML = (S.readyHTML ? S.readyHTML + " · " : "") + S.floReady;
+    $("prog").classList.add("ok"); $("progFill").style.width = "100%";
+    if (!S.model) { $("devBadge").className = "badge on"; $("devBadge").innerHTML = (S.floDevice === "webgpu" ? "Carte graphique (WebGPU)" : "Processeur (WASM)") + " <small>· Florence-2</small>"; }
+  } catch (err) {
+    console.error(err);
+    S.flo = null;
+    S.err = { what: "flo", device: be.device, html: esc(friendlyError(err)) + "<small>" + esc(String(err && (err.message || err)).slice(0, 220)) + "</small>" };
+    $("progTxt").innerHTML = S.readyHTML || "Échec du chargement.";
+  } finally { S.loading = false; setBusyUI(); updateOverlay(); }
+}
+TASKS.forEach((t) => {
+  const b = document.createElement("button");
+  b.className = "btn chip"; b.innerHTML = esc(t.fr) + ' <span class="en">' + esc(t.task) + "</span>";
+  b.addEventListener("click", () => start3(t.task));
+  $("tasks").appendChild(b);
+});
+PRESETS_3.forEach((w) => {
+  const b = document.createElement("button");
+  b.className = "btn chip"; b.textContent = w;
+  b.addEventListener("click", () => { $("q3").value = w; start3(GROUND); });
+  $("presets3").appendChild(b);
+});
+$("gen3").addEventListener("click", () => start3(GROUND));
+$("q3").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start3(GROUND); } });
+const LABEL_FR = { car: "voiture", person: "personne", man: "homme", woman: "femme", tree: "arbre", building: "bâtiment", house: "maison",
+  window: "fenêtre", "street light": "lampadaire", "traffic light": "feu", bus: "bus", train: "train", tram: "tram", bicycle: "vélo",
+  "land vehicle": "véhicule", wheel: "roue", chair: "chaise", table: "table", "table top": "table", umbrella: "parasol", "street sign": "panneau",
+  "traffic sign": "panneau", plant: "plante", "houseplant": "plante", lamp: "lampe", door: "porte", palm: "palmier", "palm tree": "palmier" };
+async function start3(task) {
+  if (!S.flo || S.busy || !S.src) return;
+  const phrase = $("q3").value.trim();
+  if (task === GROUND && !phrase) return;
+  S.busy = true; setBusyUI();
+  $("labels").innerHTML = '<span class="hint">Florence-2 regarde l’image…</span>';
+  const t0 = performance.now();
+  try {
+    const raw = RawImage.fromCanvas(S.src.canvas);
+    const inputs = await S.floProc(raw, task === GROUND ? task + phrase : task);
+    const ids = await S.flo.generate({ ...inputs, max_new_tokens: 256, num_beams: 1, do_sample: false });
+    const text = S.floProc.batch_decode(ids, { skip_special_tokens: false })[0];
+    const out = S.floProc.post_process_generation(text, task, raw.size)[task];
+    const secs = (performance.now() - t0) / 1000;
+    const nTok = ids.dims ? ids.dims.at(-1) : 0;
+    const clean = text.replace(/<\/?s>|<pad>/g, "");
+    $("rawout").innerHTML = (typeof out === "string"
+      ? '<span class="cap">' + esc(out.trim()) + "</span>\n\n"
+      : "") + '<span class="hint" style="font-family:Calibri,Segoe UI,sans-serif">Texte brut écrit par le modèle (' + nTok + " tokens)&nbsp;:</span>\n" +
+      esc(clean).replace(/&lt;loc_\d+&gt;/g, '<span class="loc">$&</span>');
+    if (typeof out === "object" && out) {
+      const items = out.bboxes || out.quad_boxes || [];
+      S.boxes = { labels: out.labels.map((l) => l.replace(/<\/?s>/g, "").trim()), items };
+      const uniq = [...new Set(S.boxes.labels)];
+      const counts = uniq.map((l) => ({ l, n: S.boxes.labels.filter((x) => x === l).length }));
+      $("labels").innerHTML = items.length ? counts.map(({ l, n }) => '<span class="lab" style="background:' + colorFor(l, uniq) + '">' + esc(l) +
+        (LABEL_FR[l.toLowerCase()] ? " <small>(" + esc(LABEL_FR[l.toLowerCase()]) + ")</small>" : "") + (n > 1 ? " × " + n : "") + "</span>").join("")
+        : '<span class="hint">Rien trouvé.</span>';
+    } else { S.boxes = null; $("labels").innerHTML = '<span class="hint">Légende en anglais, comme le modèle.</span>'; }
+    $("stats3").innerHTML = "<span>Calcul en <b>" + fr(secs, 2) + nb + "s</b></span><span>image redimensionnée en 768&nbsp;×&nbsp;768&nbsp;px → 577 tokens d’image</span>";
+    S.log.push({ model: "florence", device: S.floDevice, task, phrase: task === GROUND ? phrase : undefined, s: +secs.toFixed(2), photo: S.src.photo,
+                 n: S.boxes ? S.boxes.items.length : 0, labels: S.boxes ? S.boxes.labels.join(",") : String(out).slice(0, 200) });
+    draw();
+  } catch (err) {
+    console.error(err);
+    $("labels").innerHTML = '<span class="err">' + esc(friendlyError(err).replace("chargé", "utilisé")) + "<small>" + esc(String(err.message || err).slice(0, 160)) + "</small></span>";
+  } finally { S.busy = false; setBusyUI(); }
+}
+
+/* =====================================================================
+   ÉTAT DES BOUTONS, CLAVIER, DÉMARRAGE
+   ===================================================================== */
+function setBusyUI() {
+  const ready = !!S.model && !S.loading;
+  $("gen1").disabled = !ready || S.busy;
+  $("stop1").disabled = !(S.busy && RUN);
+  $("gen2").disabled = !ready || S.busy;
+  $("allBtn").textContent = S.allRunning ? "Arrêter" : "Même question, 8 photos";
+  $("allBtn").disabled = !ready || (S.busy && !S.allRunning);
+  document.querySelectorAll("#qgrid .btn, #presets1 .btn").forEach((b) => (b.disabled = !ready || S.busy));
+  const fready = !!S.flo && !S.loading;
+  $("gen3").disabled = !fready || S.busy;
+  document.querySelectorAll("#tasks .btn, #presets3 .btn").forEach((b) => (b.disabled = !fready || S.busy));
+  $("loadBtn").disabled = S.loading || S.busy;
+  $("modelSel").disabled = S.loading || S.busy;
+  $("engineSel").disabled = S.loading || S.busy;
+  $("upBtn").disabled = $("camBtn").disabled = S.busy;
+  $("splitSw").disabled = S.busy;
+  $("edgeSel").disabled = S.busy || !$("splitSw").checked;
+  $("busyimg").hidden = !S.busy; $("busyimg").textContent = "Le modèle regarde…";
+  document.querySelectorAll(".thumb").forEach((t) => (t.disabled = S.busy));
+}
+// pendant « 8 photos », le même bouton sert à arrêter
+$("allBtn").addEventListener("click", (e) => { if (S.allRunning) { e.stopImmediatePropagation(); stopRun(); } }, true);
+
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) b.blur(); });
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = e.target && (e.target.tagName === "INPUT" && e.target.type === "text" || e.target.tagName === "SELECT");
+  if (e.key === "Escape") { stopRun(); return; }
+  if (typing) return;
+  if (e.key === "1" || e.key === "2" || e.key === "3") { showTab(+e.key); e.preventDefault(); return; }
+  if ((e.key === "ArrowRight" || e.key === "ArrowLeft") && !S.busy) {
+    const base = S.src && S.src.photo != null ? S.src.photo : 0;
+    setPhoto((base + (e.key === "ArrowRight" ? 1 : PHOTOS.length - 1)) % PHOTOS.length); e.preventDefault(); return;
+  }
+  if (e.key === "Enter") { current === 1 ? start1() : current === 2 ? start2() : start3("<OD>"); e.preventDefault(); }
+});
+
+clearBars(V1); markQ(); renderAll(); setBusyUI(); updateOverlay();
+setPhoto(1);
+// test : probabilités de quelques tokens au 1er pas, pour une consigne et une photo
+async function probeForms(prompt, photo, forms) {
+  const cv = await photoCanvas(photo);
+  const run = await runVlm(prompt, { maxNew: 1, T: 0, canvas: cv, onStep: null });
+  const p = softmaxT(run.firstRaw, 1), out = {};
+  for (const f of forms) { const ids = S.tokenizer.encode(f, { add_special_tokens: false }); out[f] = ids.length === 1 ? +p[ids[0]].toPrecision(3) : "multi:" + ids.join(","); }
+  out.top = topN(p, 4).map((id) => dec([id]) + "=" + p[id].toFixed(3)).join(" | ");
+  return out;
+}
+window.__demo = { S, MODELS, PHOTOS, QUESTIONS, ALL, setPhoto, loadVlm, loadFlo, start1, start2, startAll, start3, tilePlan, showTab, probeForms };
+</script>
+</body>
+</html>

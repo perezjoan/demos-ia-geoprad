@@ -247,6 +247,11 @@
         <input type="range" id="topk" min="1" max="13" step="1" value="13" aria-label="Top-k">
         <div class="hint">On ne tire qu’au sort parmi les k mots les plus probables&nbsp;; les autres sont écartés.</div>
       </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">Top-p</span><span class="val" id="pval">1,00</span></div>
+        <input type="range" id="topp" min="0.1" max="1" step="0.05" value="1" aria-label="Top-p">
+        <div class="hint">On garde les mots les plus probables jusqu’à cumuler p de la probabilité&nbsp;; le reste est écarté.</div>
+      </div>
       <div class="btns">
         <button class="btn primary" id="draw">Tirer un mot</button>
         <button class="btn" id="draw20">Tirer 20 fois</button>
@@ -422,6 +427,16 @@ function applyTopK(p, k) {
   var idx = p.map(function (v, i) { return i; }).sort(function (a, b) { return p[b] - p[a]; });
   var keep = new Set(idx.slice(0, k)), s = 0;
   p.forEach(function (v, i) { if (keep.has(i)) s += v; });
+  return p.map(function (v, i) { return keep.has(i) ? v / s : 0; });
+}
+
+// top-p (noyau) : garde les plus probables jusqu'à cumuler P, met les autres à 0, renormalise
+function applyTopP(p, P) {
+  if (!P || P >= 1) return p.slice();
+  var idx = p.map(function (v, i) { return i; }).sort(function (a, b) { return p[b] - p[a]; });
+  var keep = new Set(), acc = 0;
+  for (var j = 0; j < idx.length; j++) { if (p[idx[j]] <= 0) break; keep.add(idx[j]); acc += p[idx[j]]; if (acc >= P - 1e-9) break; }
+  var s = 0; p.forEach(function (v, i) { if (keep.has(i)) s += v; });
   return p.map(function (v, i) { return keep.has(i) ? v / s : 0; });
 }
 
@@ -601,7 +616,7 @@ function fmtPct(p) {
 }
 
 if (typeof module !== "undefined" && module.exports) {
-  module.exports = { tokenize: tokenize, splitWord: splitWord, tokenId: tokenId, softmax: softmax, applyTopK: applyTopK,
+  module.exports = { tokenize: tokenize, splitWord: splitWord, tokenId: tokenId, softmax: softmax, applyTopK: applyTopK, applyTopP: applyTopP,
     sample: sample, PROMPTS: PROMPTS, END: END, nextNode: nextNode, isTerminal: isTerminal, buildSteps: buildSteps,
     fmtPct: fmtPct };
 }
@@ -676,7 +691,7 @@ if (typeof document !== "undefined") (function () {
 
   /* ---------------- Onglet 2 ---------------- */
   var S = { pi: 0, node: null, gen: [], done: false, busy: false, tally: null, history: [] };
-  var tempEl = $("temp"), kEl = $("topk");
+  var tempEl = $("temp"), kEl = $("topk"), pEl = $("topp");
   var presets2 = $("presets2");
   PROMPTS.forEach(function (p, i) {
     var b = document.createElement("button");
@@ -686,9 +701,10 @@ if (typeof document !== "undefined") (function () {
   });
   function T() { return parseFloat(tempEl.value); }
   function K() { var k = parseInt(kEl.value, 10); return k >= 13 ? 0 : k; }
+  function P() { var v = parseFloat(pEl.value); return v >= 1 ? 1 : v; }
   function probs() {
     if (!S.node) return [];
-    return applyTopK(softmax(S.node.map(function (c) { return c[1]; }), T()), K());
+    return applyTopP(applyTopK(softmax(S.node.map(function (c) { return c[1]; }), T()), K()), P());
   }
   function setPrompt(i) {
     S.pi = i; S.history = []; renderHistory();
@@ -737,6 +753,7 @@ if (typeof document !== "undefined") (function () {
     $("tallyHead").style.textAlign = "right";
     $("tval").textContent = frNum(T(), 1);
     $("kval").textContent = k ? String(k) : "tous";
+    $("pval").textContent = P() >= 1 ? "1 (tous)" : frNum(P(), 2);
   }
   function drawOne() {
     if (S.busy || S.done || current !== 2) return;
@@ -768,7 +785,7 @@ if (typeof document !== "undefined") (function () {
         var distinct = S.tally.filter(function (x) { return x > 0; }).length;
         var best = 0; S.tally.forEach(function (x, j) { if (x > S.tally[best]) best = j; });
         var k = K();
-        S.history.unshift("<b>T" + NB + "=" + NB + frNum(T(), 1) + "</b>" + (k ? " · top-k" + NB + "=" + NB + k : "") +
+        S.history.unshift("<b>T" + NB + "=" + NB + frNum(T(), 1) + "</b>" + (k ? " · top-k" + NB + "=" + NB + k : "") + (P() < 1 ? " · top-p" + NB + "=" + NB + frNum(P(), 2) : "") +
           "<br>" + distinct + " mot" + (distinct > 1 ? "s" : "") + " différent" + (distinct > 1 ? "s" : "") +
           " sur 20 · «" + NB + esc(dispTok(S.node[best][0])) + NB + "» ×" + S.tally[best]);
         S.history = S.history.slice(0, 4);
@@ -783,6 +800,7 @@ if (typeof document !== "undefined") (function () {
   function onParam() { if (S.busy) return; S.tally = null; renderBars(false); }
   tempEl.addEventListener("input", onParam);
   kEl.addEventListener("input", onParam);
+  pEl.addEventListener("input", onParam);
   $("draw").addEventListener("click", drawOne);
   $("draw20").addEventListener("click", draw20);
   $("restart2").addEventListener("click", restart2);

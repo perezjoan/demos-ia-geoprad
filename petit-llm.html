@@ -122,6 +122,9 @@
   .prow .fill { display:block; height:100%; width:0; background:var(--navy); border-radius:4px; transition:width .25s; }
   .prow .pct { font-size:19px; font-weight:bold; text-align:right; font-variant-numeric:tabular-nums; }
   .prow.chosen { background:var(--peach); box-shadow:inset 0 0 0 3px var(--orange); }
+  .prow.off .fill { background:#C9D5DA; }
+  .prow.off .pct { color:#8A9AA2; font-weight:normal; font-size:16px; }
+  .ctrl2 { display:grid; grid-template-columns:1fr 1fr; gap:18px; margin-top:6px; }
   .prow.chosen .fill { background:var(--orange); }
   .prow.blank .track { background:transparent; }
   .bars-foot { font-size:18px; color:var(--muted); min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
@@ -247,6 +250,18 @@
         <input type="range" id="temp" min="0" max="1.5" step="0.05" value="0.7" aria-label="Température">
         <div class="scale"><span>0 = toujours le plus probable</span><span>1,5 = très libre</span></div>
       </div>
+      <div class="ctrl2">
+        <div class="ctrl">
+          <div class="ctrl-row"><span class="lbl">Top-k</span><span class="val" id="kval">20</span></div>
+          <input type="range" id="topk" min="1" max="101" step="1" value="20" aria-label="Top-k">
+          <div class="scale"><span>1</span><span>tous</span></div>
+        </div>
+        <div class="ctrl">
+          <div class="ctrl-row"><span class="lbl">Top-p</span><span class="val" id="pval">1 (tous)</span></div>
+          <input type="range" id="topp" min="0.1" max="1" step="0.05" value="1" aria-label="Top-p">
+          <div class="scale"><span>0,1</span><span>1</span></div>
+        </div>
+      </div>
     </div>
   </section>
 
@@ -332,9 +347,9 @@ const RAG_BASE = "./rag/";
 const MODELS = {
   // presence / repetition / topK : réglages de tirage recommandés sur les fiches des modèles
   qwen: { id: "onnx-community/Qwen3.5-0.8B-Text-ONNX", label: "Qwen3.5 0,8B", extraEos: ["<|im_end|>", "<|endoftext|>"],
-          presence: 1.5, topK: 20, tuning: "pénalité de présence 1,5, tirage parmi les 20 meilleurs" },
+          presence: 1.5, topK: 20, tuning: "pénalité de présence 1,5" },
   lfm:  { id: "onnx-community/LFM2.5-350M-ONNX",       label: "LFM2.5 350M",  extraEos: ["<|im_end|>"],
-          repetition: 1.05, topK: 50, tuning: "pénalité de répétition 1,05, tirage parmi les 50 meilleurs" },
+          repetition: 1.05, topK: 50, tuning: "pénalité de répétition 1,05" },
 };
 const EMBEDDERS = {
   gemma: { id: "onnx-community/embeddinggemma-2-ONNX", label: "EmbeddingGemma 2",
@@ -569,6 +584,7 @@ async function loadModel(key, forceCpu) {
       S.model = await AutoModelForCausalLM.from_pretrained(M.id, { device: be.device, dtype: be.dtype, progress_callback: progressCb });
     }
     S.key = key; S.device = be.device; S.dtype = be.dtype;
+    $("topk").value = MODELS[key].topK || 20; $("topp").value = 1; if (typeof onFilter === "function") onFilter();
     S.eos = collectEos(M);
     // Échauffement (compilation des shaders / premier passage)
     $("ovTitle").textContent = "Préparation du modèle…";
@@ -664,11 +680,10 @@ class ProbeSampler extends LogitsProcessor {
       }
       const p = softmaxT(w, T);
       if (T <= 0) chosen = topN(p, 1)[0];
-      else {                                      // tirage au sort parmi les k meilleurs (top-k)
-        const best = topN(p, M.topK || 50);
-        let s = 0; for (const id of best) s += p[id];
-        const r = Math.random() * s; let acc = 0; chosen = best[best.length - 1];
-        for (const id of best) { acc += p[id]; if (acc >= r) { chosen = id; break; } }
+      else {                                      // tirage au sort parmi les tokens gardés par top-k et top-p
+        const kept = keptSet(p);
+        const r = Math.random() * kept.sum; let acc = 0; chosen = kept.ids[kept.ids.length - 1];
+        for (const id of kept.ids) { acc += p[id]; if (acc >= r) { chosen = id; break; } }
       }
       run.onStep({ raw: w, p, T, chosen });
     }
@@ -678,6 +693,17 @@ class ProbeSampler extends LogitsProcessor {
 }
 
 function temperature() { return Number($("temp").value); }
+function topK() { const k = Number($("topk").value); return k > 100 ? 0 : k; }      // 0 = pas de filtre
+function topP() { const v = Number($("topp").value); return v >= 1 ? 1 : v; }
+// ensemble des tokens gardés pour le tirage : top-k puis top-p (noyau), sur les candidats triés
+function keptSet(p) {
+  const k = topK(), P = topP();
+  const cand = topN(p, k || 1000);                 // « tous » : les 1 000 premiers suffisent, le reste est négligeable
+  const keep = []; let acc = 0;
+  for (const id of cand) { keep.push(id); acc += p[id]; if (P < 1 && acc >= P - 1e-9) break; }
+  let s = 0; for (const id of keep) s += p[id];
+  return { ids: keep, set: new Set(keep), sum: s };
+}
 const viewT = (view) => (view.T != null ? view.T : temperature());   // l'onglet RAG travaille à T = 0
 
 // decode() refuse une liste vide
@@ -707,16 +733,21 @@ function drawBars(view, step) {
   const rows = top.slice(0, inTop ? n : n - 1);
   if (!inTop) rows.push(step.chosen);               // le token tiré, même hors du top 10
   const max = Math.max(p[top[0]], 1e-9);
-  view.bars.innerHTML = rows.map((id) =>
-    '<div class="prow' + (id === step.chosen ? " chosen" : "") + '"><span class="tk">' + tokenHTML(id, step.prev) +
-    '</span><span class="track"><span class="fill" style="width:' + ((p[id] / max) * 100).toFixed(1) + '%"></span></span>' +
-    '<span class="pct">' + (p[id] >= 0.995 ? fr(p[id] * 100, 0) : fr(p[id] * 100, p[id] < 0.1 ? 2 : 1)) + nb + "%</span></div>").join("");
+  const kept = T > 0 ? keptSet(p) : null;          // à T = 0 on prend toujours le premier : pas de filtre
+  const pc = (v) => (v >= 0.995 ? fr(v * 100, 0) : fr(v * 100, v < 0.1 ? 2 : 1)) + nb + "%";
+  view.bars.innerHTML = rows.map((id) => {
+    const off = kept && !kept.set.has(id);
+    const shown = kept && !off ? p[id] / kept.sum : p[id];   // probabilité de tirage, renormalisée sur les tokens gardés
+    return '<div class="prow' + (id === step.chosen ? " chosen" : "") + (off ? " off" : "") + '"><span class="tk">' + tokenHTML(id, step.prev) +
+      '</span><span class="track"><span class="fill" style="width:' + ((p[id] / max) * 100).toFixed(1) + '%"></span></span>' +
+      '<span class="pct">' + (off ? "écarté" : pc(shown)) + "</span></div>";
+  }).join("");
   if (view.head) view.head.textContent = T <= 0 ? "Probabilité (T = 1) · on prend toujours la première" : "Probabilité de tirage (T = " + fr(T, 2).replace(/0$/, "") + ")";
   if (view.foot) {
     let rest = 0; for (const id of top) rest += p[id];
     view.foot.innerHTML = "Ces " + n + " candidats couvrent <b>" + fr(rest * 100, 0) + nb + "%</b> des " +
-      p.length.toLocaleString("fr-FR") + " tokens du vocabulaire.<br><small>Réglages de la fiche du modèle&nbsp;: " +
-      esc(MODELS[S.key].tuning) + ".</small>";
+      p.length.toLocaleString("fr-FR") + " tokens du vocabulaire.<br><small>Tirage&nbsp;: top-k " + (topK() || "tous") +
+      ", top-p " + (topP() >= 1 ? "1" : fr(topP(), 2)) + " · fiche du modèle&nbsp;: " + esc(MODELS[S.key].tuning) + ".</small>";
   }
 }
 function clearBars(view) {
@@ -881,6 +912,14 @@ $("stepMode").addEventListener("change", () => {
   updateStepUI(); $("stepMode").blur();
 });
 $("q1").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start1(); } });
+function onFilter() {
+  const k = topK(), P = topP();
+  $("kval").textContent = k ? String(k) : "tous";
+  $("pval").textContent = P >= 1 ? "1 (tous)" : fr(P, 2);
+  for (const v of [V1, V2]) if (v.lastStep) drawBars(v, v.lastStep);
+}
+$("topk").addEventListener("input", onFilter);
+$("topp").addEventListener("input", onFilter);
 $("temp").addEventListener("input", () => {
   const T = temperature();
   $("tval").textContent = fr(T, 2).replace(/0$/, "");
