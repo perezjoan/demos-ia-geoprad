@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Démos IA GEOPRAD</title>
+<style>
+  :root { --navy:#10394B; --orange:#E8680A; --muted:#5A6B73; --light:#EEF3F5; --peach:#FDEFE3; --green:#2E8B3E; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:#fff; color:var(--navy);
+         font-family:Calibri,"Segoe UI",sans-serif; display:flex; flex-direction:column;
+         align-items:center; justify-content:center; padding:32px 16px; }
+  h1 { font-size:clamp(32px,4vw,52px); margin:0 0 8px; text-align:center; }
+  p.sub { color:var(--muted); font-size:clamp(18px,1.8vw,24px); margin:0 0 40px; text-align:center; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(290px,1fr)); gap:28px; width:min(1240px,100%); }
+  a.card { display:block; text-decoration:none; color:inherit; background:var(--light);
+           border-radius:24px; padding:32px 28px; border:3px solid transparent; transition:border-color .2s, transform .2s; }
+  a.card:hover, a.card:focus { border-color:var(--orange); transform:translateY(-3px); outline:none; }
+  .num { display:inline-block; background:var(--navy); color:#fff; border-radius:999px;
+         padding:4px 16px; font-size:20px; font-weight:bold; margin-bottom:16px; }
+  .num.p2 { background:var(--orange); }
+  .num.p3 { background:var(--green); }
+  h2 { font-size:clamp(26px,2.6vw,36px); margin:0 0 12px; }
+  .card p { font-size:clamp(18px,1.6vw,22px); color:var(--muted); margin:0; line-height:1.35; }
+  footer { margin-top:40px; color:var(--muted); font-size:16px; text-align:center; }
+</style>
+</head>
+<body>
+  <h1>Démos de la journée</h1>
+  <p class="sub">Master GEOPRAD · Université Côte d’Azur · 7 décembre 2026</p>
+  <div class="grid">
+    <a class="card" href="ml.html">
+      <span class="num">Partie 1</span>
+      <h2>Apprendre à partir d’exemples&nbsp;: trois tâches</h2>
+      <p>Régression, classification, clustering&nbsp;: prédire un loyer, cartographier le bâti, regrouper des quartiers.</p>
+    </a>
+    <a class="card" href="reseau.html">
+      <span class="num">Partie 1</span>
+      <h2>Regarder un réseau de neurones apprendre</h2>
+      <p>Perceptron, XOR, couche cachée, pas d’apprentissage : on rejoue 1958, 1969 et 1986.</p>
+    </a>
+    <a class="card" href="llm.html">
+      <span class="num p2">Partie 2</span>
+      <h2>Dans un LLM, puis un agent au travail</h2>
+      <p>Tokens, probabilités du mot suivant, température, et la trace d’un agent qui cherche et calcule.</p>
+    </a>
+    <a class="card" href="petit-llm.html">
+      <span class="num p3">Partie 3</span>
+      <h2>Un vrai petit LLM dans votre navigateur</h2>
+      <p>Un modèle ouvert de 0,8 milliard de paramètres tourne ici, sans serveur&nbsp;: ses vraies probabilités token par token, puis un RAG sur nos documents.</p>
+    </a>
+  </div>
+  <footer>Joan Perez · Urban Geo Analytics · démos du matin hors ligne · partie 3 : modèle téléchargé une fois</footer>
+</body>
+</html>

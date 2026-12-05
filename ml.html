@@ -1,0 +1,1367 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Apprendre à partir d’exemples</title>
+<style>
+  :root {
+    --navy:#10394B; --orange:#E8680A; --orange-d:#B9530A; --muted:#5A6B73; --light:#EEF3F5;
+    --peach:#FDEFE3; --red:#C81E1E; --green:#2E8B3E; --line:#D3DCE0;
+  }
+  html, body { margin:0; height:100%; background:#fff; overflow:hidden; }
+  body { font-family:Calibri, "Segoe UI", sans-serif; color:var(--navy); line-height:1.25; }
+  * { box-sizing:border-box; }
+  button, input { font-family:inherit; }
+
+  /* Scène fixe 1280 x 720, mise à l'échelle de la fenêtre (rien ne défile) */
+  #stage {
+    position:absolute; left:0; top:0; width:1280px; height:720px; transform-origin:0 0;
+    display:grid; grid-template-rows:72px 614px 34px; grid-template-columns:1280px;
+  }
+
+  /* ---------- en-tête et onglets ---------- */
+  header { display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:3px solid var(--light); min-width:0; }
+  .tabs { display:flex; gap:8px; }
+  .tab { display:flex; align-items:center; gap:10px; text-align:left; color:var(--navy); background:var(--light);
+         border:3px solid transparent; border-radius:10px; padding:4px 14px 4px 9px; cursor:pointer;
+         transition:background .2s, border-color .2s, color .2s; }
+  .tab .n { flex:none; width:30px; height:30px; border-radius:50%; background:#fff; color:var(--navy); font-size:19px;
+            font-weight:bold; display:flex; align-items:center; justify-content:center; }
+  .tab .t { display:flex; flex-direction:column; line-height:1.08; }
+  .tab .t b { font-size:22px; }
+  .tab .t span { font-size:18px; }
+  .tab:hover { border-color:var(--line); }
+  .tab.active { background:var(--navy); color:#fff; }
+  .tab.active .n { background:var(--orange); color:#fff; }
+  .htitle { margin-left:auto; color:var(--muted); font-size:18px; text-align:right; line-height:1.3; white-space:nowrap; }
+  .htitle a { color:var(--muted); }
+
+  main { padding:10px 18px 8px; position:relative; }
+  .panel { display:none; height:100%; gap:24px; }
+  .panel.active { display:flex; }
+  canvas.plot { display:block; flex:none; border:2px solid var(--navy); border-radius:4px; touch-action:none; }
+  #c1 { cursor:crosshair; } #c2 { cursor:crosshair; }
+  .side { flex:1; min-width:0; display:flex; flex-direction:column; gap:9px; }
+
+  footer { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:0 18px;
+           color:var(--muted); font-size:18px; border-top:1px solid var(--light); white-space:nowrap; }
+  footer .honest { font-style:italic; }
+  kbd { font-family:inherit; border:1px solid var(--line); background:var(--light); border-radius:4px; padding:0 5px; color:var(--navy); }
+
+  /* ---------- éléments communs ---------- */
+  .lead { margin:0; font-size:19px; line-height:1.28; }
+  .lbl { color:var(--muted); font-size:18px; font-weight:bold; text-transform:uppercase; letter-spacing:.03em; }
+  .btn { font-size:19px; font-weight:bold; color:var(--navy); background:#fff; border:2px solid var(--navy);
+         border-radius:8px; padding:6px 14px; cursor:pointer; line-height:1.15; min-height:42px;
+         transition:background .15s, transform .1s; }
+  .btn:hover { background:var(--light); }
+  .btn:active { transform:translateY(1px); }
+  .btn.primary { background:var(--orange); border-color:var(--orange); color:#fff; }
+  .btn.primary:hover { background:var(--orange-d); border-color:var(--orange-d); }
+  .btn.sel { background:var(--navy); color:#fff; }
+  .btn:disabled { opacity:.38; cursor:default; transform:none; }
+  .btn:disabled:hover { background:#fff; }
+  .row { display:flex; gap:10px; align-items:center; }
+  .row > .grow { flex:1; }
+  .grid2 { display:grid; grid-template-columns:1fr 1fr; gap:8px; }
+  .ctrl { display:flex; flex-direction:column; }
+  .ctrl-row { display:flex; justify-content:space-between; align-items:baseline; }
+  .val { font-size:22px; font-weight:bold; color:var(--orange-d); }
+  .val.big { font-size:30px; line-height:1; }
+  .scale { display:flex; justify-content:space-between; color:var(--muted); font-size:18px; }
+  .hint { color:var(--muted); font-size:18px; line-height:1.25; }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:30px; background:transparent; margin:0; cursor:pointer; }
+  input[type=range]:focus { outline:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:8px; background:var(--light); border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); margin-top:-10px; }
+  input[type=range]::-moz-range-track { height:8px; background:var(--light); border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); }
+
+  .tiles { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  .tile { background:var(--light); border-radius:10px; padding:5px 12px 4px; }
+  .tile .k { font-size:18px; color:var(--muted); line-height:1.15; }
+  .tile .v { font-size:34px; font-weight:bold; line-height:1.1; }
+  .tile.acc { background:var(--peach); }
+  .tile.acc .v { color:var(--orange-d); }
+  .tile .v.q { color:var(--muted); }
+  .verdict { font-size:19px; line-height:1.25; min-height:48px; }
+  .verdict b { color:var(--orange-d); }
+  .verdict .good { color:var(--green); font-weight:bold; }
+  .verdict .bad { color:var(--red); font-weight:bold; }
+
+  .switch { display:flex; align-items:center; gap:10px; font-size:19px; font-weight:bold; cursor:pointer; user-select:none; }
+  .switch input { position:absolute; opacity:0; width:0; height:0; }
+  .sw { width:48px; height:26px; background:#B9C4C9; border-radius:999px; position:relative; flex:none; transition:background .2s; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; transition:transform .2s; }
+  .switch input:checked + .sw { background:var(--orange); }
+  .switch input:checked + .sw::after { transform:translateX(22px); }
+  .switch input:focus-visible + .sw { outline:3px solid var(--navy); outline-offset:2px; }
+  .toggles { display:flex; flex-direction:column; gap:7px; }
+
+  /* ---------- onglet 1 ---------- */
+  .eqbox { background:var(--peach); border-left:6px solid var(--orange); border-radius:8px; padding:6px 12px 7px; }
+  .eq { font-size:27px; font-weight:bold; line-height:1.15; white-space:nowrap; }
+  .eq2 { font-size:19px; color:var(--muted); margin-top:2px; white-space:nowrap; }
+  .eq2 b { color:var(--navy); }
+  #reveal { visibility:hidden; }
+  #reveal.on { visibility:visible; }
+
+  /* ---------- onglet 2 ---------- */
+  .cb { color:var(--navy); } .cv { color:var(--green); }
+  .chartHead { display:flex; justify-content:space-between; align-items:baseline; margin-bottom:-4px; }
+  .legend { font-size:18px; color:var(--muted); display:flex; gap:14px; align-items:center; }
+  .legend i { display:inline-block; width:26px; height:4px; border-radius:2px; vertical-align:middle; margin-right:5px; }
+  .legend i.ln-n { background:var(--navy); } .legend i.ln-o { background:var(--orange); }
+  #c2b, #c3b { display:block; }
+  .vote { font-size:22px; font-weight:bold; background:var(--light); border-radius:8px; padding:6px 12px; min-height:42px; }
+  .vote .m { font-weight:normal; color:var(--muted); font-size:19px; }
+
+  /* ---------- onglet 3 ---------- */
+  .phases { display:flex; flex-direction:column; gap:6px; }
+  .ph { display:flex; align-items:center; gap:8px; font-size:19px; color:#8C9BA2; border-radius:8px; padding:4px 8px; white-space:nowrap;
+        border-left:6px solid transparent; transition:background .25s, color .25s; line-height:1.15; }
+  .ph .pn { flex:none; width:26px; height:26px; border-radius:50%; background:var(--light); color:var(--muted); font-weight:bold;
+            display:flex; align-items:center; justify-content:center; }
+  .ph.on { background:var(--peach); border-left-color:var(--orange); color:var(--navy); font-weight:bold; }
+  .ph.on .pn { background:var(--orange); color:#fff; }
+  .status { font-size:19px; min-height:24px; }
+  .status .good { color:var(--green); font-weight:bold; }
+  .runs { font-size:19px; }
+  .runs b.best { color:var(--green); }
+  .runs span.worse { color:var(--red); }
+</style>
+</head>
+<body>
+<div id="stage">
+<header>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="1" role="tab"><span class="n">1</span><span class="t"><b>Régression&nbsp;:</b><span>prédire un nombre</span></span></button>
+    <button class="tab" data-tab="2" role="tab"><span class="n">2</span><span class="t"><b>Classification&nbsp;:</b><span>apprendre une frontière</span></span></button>
+    <button class="tab" data-tab="3" role="tab"><span class="n">3</span><span class="t"><b>Clustering&nbsp;:</b><span>regrouper sans étiquettes</span></span></button>
+  </nav>
+  <div class="htitle">Démo&nbsp;: apprendre à partir d’exemples<br><a href="index.html">← retour aux démos</a></div>
+</header>
+
+<main>
+  <!-- ======================= ONGLET 1 : RÉGRESSION ======================= -->
+  <section class="panel active" id="tab1">
+    <canvas id="c1" class="plot" data-w="740" data-h="596"></canvas>
+    <div class="side">
+      <p class="lead">Chaque point = un appartement. La machine cherche la droite qui prédit le <b>loyer</b> à partir de la <b>surface</b>.</p>
+      <div class="eqbox">
+        <div class="lbl" id="eqLbl">Ce que la machine a appris</div>
+        <div class="eq" id="eq1"></div>
+        <div class="eq2" id="eq2"></div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="k" id="t1k"></div><div class="v" id="t1v"></div></div>
+        <div class="tile acc"><div class="k" id="t2k"></div><div class="v" id="t2v"></div></div>
+      </div>
+      <div class="verdict" id="verdict1"></div>
+      <div class="toggles">
+        <label class="switch"><input type="checkbox" id="outlier"><span class="sw"></span>Ajouter une valeur aberrante</label>
+        <label class="switch"><input type="checkbox" id="hand"><span class="sw"></span>Ligne à la main</label>
+        <label class="switch"><input type="checkbox" id="showRes" checked><span class="sw"></span>Montrer les écarts</label>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">Bruit</span><span class="val" id="noise1v"></span></div>
+        <input type="range" id="noise1" min="0" max="10" step="1" aria-label="Bruit">
+      </div>
+      <div class="row">
+        <button class="btn" id="new1">Nouveaux points</button>
+        <button class="btn primary" id="reveal">Révéler l’ordinateur</button>
+      </div>
+      <div class="hint">Glisser un point pour le déplacer · clic dans le vide&nbsp;= ajouter un appartement · clic droit&nbsp;= le retirer</div>
+    </div>
+  </section>
+
+  <!-- ======================= ONGLET 2 : CLASSIFICATION ======================= -->
+  <section class="panel" id="tab2">
+    <canvas id="c2" class="plot" data-w="596" data-h="596"></canvas>
+    <div class="side">
+      <p class="lead">Chaque point = une parcelle relevée sur le terrain&nbsp;: <b class="cb">bâti</b> ou <b class="cv">végétation</b>. Pour une parcelle inconnue, ses <b>k&nbsp;voisins</b> les plus proches votent. Le fond = la carte prédite.</p>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">k (nombre de voisins)</span><span class="val big" id="k2v"></span></div>
+        <input type="range" id="k2" min="1" max="25" step="1" aria-label="k, nombre de voisins">
+        <div class="scale"><span>1&nbsp;: colle à chaque point</span><span>25&nbsp;: très lisse</span></div>
+      </div>
+      <div class="tiles">
+        <div class="tile"><div class="k">Score sur les points d’entraînement</div><div class="v" id="sTrain"></div></div>
+        <div class="tile acc"><div class="k">Score sur des points jamais vus (test)</div><div class="v" id="sTest"></div></div>
+      </div>
+      <div class="verdict" id="verdict2"></div>
+      <div>
+        <div class="chartHead"><span class="lbl">Score selon k</span>
+          <span class="legend"><span><i class="ln-n"></i>entraînement</span><span><i class="ln-o"></i>test (jamais vus)</span></span></div>
+        <canvas id="c2b" data-w="624" data-h="100"></canvas>
+      </div>
+      <div class="vote" id="vote"></div>
+      <div class="row">
+        <label class="switch grow"><input type="checkbox" id="showTest"><span class="sw"></span>Montrer les points de test</label>
+        <button class="btn" id="new2">Nouveaux points</button>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">Bruit (relevés erronés)</span><span class="val" id="noise2v"></span></div>
+        <input type="range" id="noise2" min="0" max="30" step="2" aria-label="Bruit">
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= ONGLET 3 : CLUSTERING ======================= -->
+  <section class="panel" id="tab3">
+    <canvas id="c3" class="plot" data-w="740" data-h="596"></canvas>
+    <div class="side">
+      <p class="lead">Chaque point = un quartier (<b>densité</b>, <b>revenu</b>), sans étiquette&nbsp;: la machine cherche seule des groupes.</p>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">k (nombre de groupes)</span><span class="val big" id="k3v"></span></div>
+        <input type="range" id="k3" min="2" max="6" step="1" aria-label="k, nombre de groupes">
+      </div>
+      <div class="grid2">
+        <button class="btn primary" id="place">Placer les centres</button>
+        <button class="btn" id="step3">Une étape</button>
+        <button class="btn" id="auto3">Lecture auto</button>
+        <button class="btn" id="reset3">Recommencer</button>
+        <button class="btn" id="bad3">Départ malchanceux</button>
+        <button class="btn" id="new3">Nouveaux points</button>
+      </div>
+      <div class="phases">
+        <div class="ph" id="ph1"><span class="pn">1</span><span>Chaque point rejoint le centre le plus proche</span></div>
+        <div class="ph" id="ph2"><span class="pn">2</span><span>Chaque centre va au milieu de son groupe</span></div>
+      </div>
+      <div class="status" id="status3"></div>
+      <div>
+        <div class="chartHead"><span class="lbl">Inertie (dispersion totale)</span><span class="val" id="inert"></span></div>
+        <canvas id="c3b" data-w="480" data-h="80"></canvas>
+      </div>
+      <div class="runs" id="runs3"></div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <span class="honest" id="honest"></span>
+  <span id="keys"></span>
+</footer>
+</div>
+
+<script>
+"use strict";
+// CORE-BEGIN
+/* =====================================================================
+   PARTIE 1 — fonctions pures (testées aussi sous Node)
+   ===================================================================== */
+var NB = " "; // espace insécable
+
+// Hasard reproductible
+function makeRng(seed) {
+  var s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    var t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng) {
+  var u = 1 - rng(), v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
+
+/* ---------- 1. Régression : loyer selon la surface ---------- */
+var TREND_A = 12.4, TREND_B = 180;   // « vraie » tendance inventée : 12,4 € par m² + 180 €
+var SURF_MIN = 20, SURF_MAX = 120;   // surfaces tirées entre 20 et 120 m²
+var RENT_LO = 60, RENT_HI = 2740;    // loyers gardés dans le cadre du graphique
+var NOISE_EUR = 50;                  // un cran de « Bruit » = 50 € d'écart type
+
+function genApartments(rng, n) {
+  var pts = [];
+  for (var i = 0; i < n; i++) {
+    pts.push({ x: Math.round(SURF_MIN + rng() * (SURF_MAX - SURF_MIN)), e: gauss(rng), manual: false, y: 0 });
+  }
+  return pts;
+}
+// recalcule le loyer des points non déplacés à la main (e = tirage gaussien gardé)
+function applyRentNoise(pts, sd) {
+  for (var i = 0; i < pts.length; i++) {
+    var p = pts[i];
+    if (!p.manual) p.y = clamp(TREND_A * p.x + TREND_B + sd * p.e, RENT_LO, RENT_HI);
+  }
+}
+// Moindres carrés : droite y = a·x + b qui minimise la somme des écarts au carré
+function linFit(pts) {
+  var n = pts.length, mx = 0, my = 0, sxx = 0, sxy = 0, i;
+  if (!n) return { a: 0, b: 0 };
+  for (i = 0; i < n; i++) { mx += pts[i].x; my += pts[i].y; }
+  mx /= n; my /= n;
+  for (i = 0; i < n; i++) { var dx = pts[i].x - mx; sxx += dx * dx; sxy += dx * (pts[i].y - my); }
+  if (sxx < 1e-12) return { a: 0, b: my };
+  var a = sxy / sxx;
+  return { a: a, b: my - a * mx };
+}
+// erreur moyenne (en valeur absolue) d'une droite
+function maeOf(pts, a, b) {
+  if (!pts.length) return 0;
+  var s = 0;
+  for (var i = 0; i < pts.length; i++) s += Math.abs(pts[i].y - (a * pts[i].x + b));
+  return s / pts.length;
+}
+// somme des écarts au carré (ce que minimisent les moindres carrés)
+function sseOf(pts, a, b) {
+  var s = 0;
+  for (var i = 0; i < pts.length; i++) { var r = pts[i].y - (a * pts[i].x + b); s += r * r; }
+  return s;
+}
+
+/* ---------- 2. Classification : bâti / végétation, k plus proches voisins ---------- */
+// Plan d'une commune imaginaire de 5 km × 5 km, coordonnées dans [0, 1]² (y vers le nord).
+// Bâti = bourg + urbanisation le long de deux routes + un hameau ; le reste = végétation.
+var MAP_KM = 5;
+var ROAD_A = [[0.36, 0.55], [0.55, 0.66], [0.75, 0.70], [1.02, 0.86]];
+var ROAD_B = [[0.34, 0.55], [0.29, 0.32], [0.37, -0.02]];
+var BOURG = [0.36, 0.55, 0.18], HAMEAU = [0.80, 0.23, 0.085];
+function distSeg(px, py, ax, ay, bx, by) {
+  var vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
+  var t = clamp((wx * vx + wy * vy) / (vx * vx + vy * vy), 0, 1);
+  var dx = px - (ax + t * vx), dy = py - (ay + t * vy);
+  return Math.sqrt(dx * dx + dy * dy);
+}
+function distPoly(px, py, poly) {
+  var m = Infinity;
+  for (var i = 0; i < poly.length - 1; i++) m = Math.min(m, distSeg(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]));
+  return m;
+}
+function truthBati(x, y) {
+  var dx = x - BOURG[0], dy = y - BOURG[1];
+  if (dx * dx + dy * dy < BOURG[2] * BOURG[2]) return 1;
+  if (distPoly(x, y, ROAD_A) < 0.065) return 1;
+  if (distPoly(x, y, ROAD_B) < 0.055) return 1;
+  dx = x - HAMEAU[0]; dy = y - HAMEAU[1];
+  return dx * dx + dy * dy < HAMEAU[2] * HAMEAU[2] ? 1 : 0;
+}
+// t = vraie occupation du sol, c = ce qu'a noté le relevé (erroné si u < bruit)
+function genParcels(rng, n) {
+  var pts = [];
+  for (var i = 0; i < n; i++) {
+    var x = 0.02 + rng() * 0.96, y = 0.02 + rng() * 0.96, t = truthBati(x, y);
+    pts.push({ x: x, y: y, t: t, u: rng(), c: t });
+  }
+  return pts;
+}
+function applyLabelNoise(pts, noise) {
+  for (var i = 0; i < pts.length; i++) pts[i].c = pts[i].u < noise ? 1 - pts[i].t : pts[i].t;
+}
+// vote des k plus proches voisins ; égalité → la classe du plus proche décide
+var KB_D = new Float64Array(64), KB_I = new Int32Array(64);
+function knnVote(train, x, y, k) {
+  var n = train.length, m = 0, i, j;
+  if (k > n) k = n;
+  for (i = 0; i < n; i++) {
+    var dx = train[i].x - x, dy = train[i].y - y, d = dx * dx + dy * dy;
+    if (m < k) j = m++;
+    else if (d < KB_D[k - 1]) j = k - 1;
+    else continue;
+    while (j > 0 && KB_D[j - 1] > d) { KB_D[j] = KB_D[j - 1]; KB_I[j] = KB_I[j - 1]; j--; }
+    KB_D[j] = d; KB_I[j] = i;
+  }
+  var n1 = 0;
+  for (j = 0; j < m; j++) n1 += train[KB_I[j]].c;
+  var n0 = m - n1;
+  var c = n1 > n0 ? 1 : (n1 < n0 ? 0 : (m ? train[KB_I[0]].c : 0));
+  return { c: c, n1: n1, n0: n0, idx: Array.prototype.slice.call(KB_I, 0, m) };
+}
+// Jeu par défaut de l'onglet 2. On retire au plus 30 fois pour que le jeu affiché montre bien
+// le phénomène moyen (k = 1 en dessous du meilleur k, k = 25 aussi) : c'est le cas de ~75 % des tirages.
+var N_TRAIN = 250, N_TEST = 200, KMAX = 25;
+function knnTeachingOk(curveTest) {
+  var bk = 1;
+  for (var k = 1; k <= KMAX; k++) if (curveTest[k] > curveTest[bk] + 1e-9) bk = k;
+  return bk >= 3 && bk <= 15 && curveTest[1] <= curveTest[bk] - 0.03 && curveTest[KMAX] <= curveTest[bk] - 0.02;
+}
+function genParcelSet(rng, noise) {
+  var s = null;
+  for (var t = 0; t < 30; t++) {
+    s = { train: genParcels(rng, N_TRAIN), test: genParcels(rng, N_TEST) };
+    applyLabelNoise(s.train, noise); applyLabelNoise(s.test, noise);
+    if (knnTeachingOk(knnCurve(s.train, s.test, KMAX))) break;
+  }
+  return s;
+}
+function knnAccuracy(train, queries, k) {
+  if (!queries.length) return NaN;
+  var ok = 0;
+  for (var i = 0; i < queries.length; i++) if (knnVote(train, queries[i].x, queries[i].y, k).c === queries[i].c) ok++;
+  return ok / queries.length;
+}
+// précision pour tous les k de 1 à kmax d'un coup (un seul tri par point)
+function knnCurve(train, queries, kmax) {
+  var n = train.length, km = Math.min(kmax, n), ok = [], acc = [NaN], idx = [], d = new Float64Array(n), q, i, k;
+  for (k = 0; k <= kmax; k++) ok.push(0);
+  for (q = 0; q < queries.length; q++) {
+    var Q = queries[q];
+    for (i = 0; i < n; i++) { var dx = train[i].x - Q.x, dy = train[i].y - Q.y; d[i] = dx * dx + dy * dy; idx[i] = i; }
+    idx.length = n;
+    idx.sort(function (a, b) { return d[a] - d[b] || a - b; });
+    var n1 = 0;
+    for (k = 1; k <= km; k++) {
+      n1 += train[idx[k - 1]].c;
+      var pred = 2 * n1 > k ? 1 : (2 * n1 < k ? 0 : train[idx[0]].c);
+      if (pred === Q.c) ok[k]++;
+    }
+  }
+  for (k = 1; k <= kmax; k++) acc.push(queries.length && k <= km ? ok[k] / queries.length : NaN);
+  return acc;
+}
+
+/* ---------- 3. Clustering : k-moyennes ---------- */
+// nuages de quartiers dans [0, 1]² (x = densité, y = revenu médian)
+function genBlobs(rng, nb) {
+  var cs = [], tries = 0, pts = [], i, j;
+  while (cs.length < nb && tries < 5000) {
+    tries++;
+    var c = { x: 0.14 + rng() * 0.72, y: 0.13 + rng() * 0.65, s: 0.035 + rng() * 0.025, n: 26 + Math.floor(rng() * 18) };
+    var ok = true;
+    for (j = 0; j < cs.length; j++) if (Math.hypot(cs[j].x - c.x, cs[j].y - c.y) < (tries < 3000 ? 0.30 : 0.25)) ok = false;
+    if (ok) cs.push(c);
+  }
+  for (j = 0; j < cs.length; j++) for (i = 0; i < cs[j].n; i++) {
+    pts.push({ x: clamp(cs[j].x + gauss(rng) * cs[j].s, 0.02, 0.98), y: clamp(cs[j].y + gauss(rng) * cs[j].s, 0.02, 0.98) });
+  }
+  return pts;
+}
+// étape 1 : chaque point rejoint le centre le plus proche (renvoie le nombre de points qui changent)
+function assignStep(pts, cents, labels) {
+  var changed = 0;
+  for (var i = 0; i < pts.length; i++) {
+    var best = 0, bd = Infinity;
+    for (var j = 0; j < cents.length; j++) {
+      var dx = pts[i].x - cents[j].x, dy = pts[i].y - cents[j].y, d = dx * dx + dy * dy;
+      if (d < bd) { bd = d; best = j; }
+    }
+    if (labels[i] !== best) { labels[i] = best; changed++; }
+  }
+  return changed;
+}
+// étape 2 : chaque centre va au milieu (moyenne) de son groupe ; un groupe vide garde son centre
+function updateStep(pts, labels, cents) {
+  var k = cents.length, sx = [], sy = [], n = [], j, i, move = 0;
+  for (j = 0; j < k; j++) { sx.push(0); sy.push(0); n.push(0); }
+  for (i = 0; i < pts.length; i++) { j = labels[i]; if (j >= 0) { sx[j] += pts[i].x; sy[j] += pts[i].y; n[j]++; } }
+  for (j = 0; j < k; j++) if (n[j]) {
+    var nx = sx[j] / n[j], ny = sy[j] / n[j];
+    move = Math.max(move, Math.hypot(nx - cents[j].x, ny - cents[j].y));
+    cents[j].x = nx; cents[j].y = ny;
+  }
+  return move;
+}
+// inertie = somme des distances au carré entre chaque point et le centre de son groupe
+function inertiaOf(pts, labels, cents) {
+  var s = 0;
+  for (var i = 0; i < pts.length; i++) {
+    var c = cents[labels[i]];
+    if (!c) continue;
+    var dx = pts[i].x - c.x, dy = pts[i].y - c.y;
+    s += dx * dx + dy * dy;
+  }
+  return s;
+}
+// départ au hasard : k points distincts tirés parmi les données
+function forgyCentres(rng, pts, k) {
+  var pool = [], i, out = [];
+  for (i = 0; i < pts.length; i++) pool.push(i);
+  for (i = 0; i < k && pool.length; i++) {
+    var r = Math.floor(rng() * pool.length), p = pts[pool[r]];
+    pool.splice(r, 1);
+    out.push({ x: p.x, y: p.y });
+  }
+  return out;
+}
+function newLabels(n) { var l = new Int16Array(n); l.fill(-1); return l; }
+function runKmeans(pts, cents0, maxIter) {
+  var cents = cents0.map(function (c) { return { x: c.x, y: c.y }; }), labels = newLabels(pts.length), it;
+  for (it = 0; it < (maxIter || 100); it++) {
+    if (!assignStep(pts, cents, labels) && it > 0) break;
+    updateStep(pts, labels, cents);
+  }
+  return { cents: cents, labels: labels, inertia: inertiaOf(pts, labels, cents) };
+}
+// « départ malchanceux » : parmi plusieurs départs au hasard, celui qui finit le plus mal
+function badStart(rng, pts, k, tries) {
+  var worst = null, wI = -1, bI = Infinity;
+  for (var t = 0; t < (tries || 40); t++) {
+    var c0 = forgyCentres(rng, pts, k), r = runKmeans(pts, c0, 100);
+    if (r.inertia > wI) { wI = r.inertia; worst = c0; }
+    if (r.inertia < bI) bI = r.inertia;
+  }
+  return { cents: worst, worstInertia: wI, bestInertia: bI };
+}
+
+/* ---------- formats français ---------- */
+function frNum(v, d) {
+  var neg = v < 0 && Math.abs(v) >= 0.5 * Math.pow(10, -(d || 0));
+  var s = Math.abs(v).toFixed(d || 0).split(".");
+  s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, NB);
+  return (neg ? "−" : "") + s.join(",");
+}
+function frEuro(v) { return frNum(Math.round(v), 0) + NB + "€"; }
+function frPct(p) { return Math.round(p * 100) + NB + "%"; }
+
+if (typeof module !== "undefined" && module.exports) {
+  module.exports = {
+    makeRng: makeRng, gauss: gauss, genApartments: genApartments, applyRentNoise: applyRentNoise, linFit: linFit,
+    maeOf: maeOf, sseOf: sseOf, truthBati: truthBati, genParcels: genParcels, applyLabelNoise: applyLabelNoise,
+    knnVote: knnVote, knnAccuracy: knnAccuracy, knnCurve: knnCurve, knnTeachingOk: knnTeachingOk,
+    genParcelSet: genParcelSet, N_TRAIN: N_TRAIN, N_TEST: N_TEST, KMAX: KMAX, genBlobs: genBlobs, assignStep: assignStep,
+    updateStep: updateStep, inertiaOf: inertiaOf, forgyCentres: forgyCentres, newLabels: newLabels,
+    runKmeans: runKmeans, badStart: badStart, frNum: frNum, frEuro: frEuro, frPct: frPct,
+    NOISE_EUR: NOISE_EUR, TREND_A: TREND_A, TREND_B: TREND_B
+  };
+}
+// CORE-END
+
+/* =====================================================================
+   PARTIE 2 — interface
+   ===================================================================== */
+if (typeof document !== "undefined") (function () {
+  var $ = function (id) { return document.getElementById(id); };
+  var NAVY = "#10394B", ORANGE = "#E8680A", MUTED = "#5A6B73", RED = "#C81E1E", GREEN = "#2E8B3E", GRID = "#E2E9EC";
+  var FONT = 'Calibri, "Segoe UI", sans-serif';
+  function font(px, bold) { return (bold ? "bold " : "") + px + "px " + FONT; }
+  var stage = $("stage"), scale = 1, current = 1;
+  var seed0 = (Math.random() * 4294967296) >>> 0;
+
+  /* ---------- canevas et mise à l'échelle ---------- */
+  var CANVASES = [];
+  function regCanvas(id) {
+    var el = $(id), o = { el: el, ctx: el.getContext("2d"), w: +el.dataset.w, h: +el.dataset.h };
+    el.style.width = o.w + "px"; el.style.height = o.h + "px";
+    CANVASES.push(o);
+    return o;
+  }
+  function sizeCanvas(o) {
+    var k = scale * (window.devicePixelRatio || 1);
+    o.el.width = Math.max(1, Math.round(o.w * k)); o.el.height = Math.max(1, Math.round(o.h * k));
+    o.ctx.setTransform(o.el.width / o.w, 0, 0, o.el.height / o.h, 0, 0);
+  }
+  function fit() {
+    scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = "scale(" + scale + ")";
+    stage.style.left = Math.max(0, (window.innerWidth - 1280 * scale) / 2) + "px";
+    stage.style.top = Math.max(0, (window.innerHeight - 720 * scale) / 2) + "px";
+    CANVASES.forEach(sizeCanvas);
+    R.dirty = K.dirty = K.chartDirty = M.dirty = M.chartDirty = true;
+  }
+  function evtPos(o, e) {
+    var r = o.el.getBoundingClientRect();
+    return { x: (e.clientX - r.left) / r.width * o.w, y: (e.clientY - r.top) / r.height * o.h };
+  }
+  function roundRect(ctx, x, y, w, h, r) {
+    ctx.beginPath();
+    ctx.moveTo(x + r, y); ctx.lineTo(x + w - r, y); ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+    ctx.lineTo(x + w, y + h - r); ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+    ctx.lineTo(x + r, y + h); ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+    ctx.lineTo(x, y + r); ctx.quadraticCurveTo(x, y, x + r, y);
+    ctx.closePath();
+  }
+  // étiquette blanche encadrée, placée près de (x, y) sans sortir du cadre
+  function labelBox(ctx, text, x, y, W, H, color) {
+    ctx.font = font(20, true);
+    var tw = ctx.measureText(text).width, bw = tw + 18, bh = 32;
+    var bx = x + 16, by = y - bh - 12;
+    if (bx + bw > W - 4) bx = x - bw - 16;
+    if (bx < 4) bx = 4;
+    if (by < 4) by = y + 14;
+    if (by + bh > H - 4) by = H - bh - 4;
+    roundRect(ctx, bx, by, bw, bh, 7);
+    ctx.fillStyle = "rgba(255,255,255,0.95)"; ctx.fill();
+    ctx.strokeStyle = color || NAVY; ctx.lineWidth = 2; ctx.stroke();
+    ctx.fillStyle = color || NAVY; ctx.textAlign = "left"; ctx.textBaseline = "middle";
+    ctx.fillText(text, bx + 9, by + bh / 2 + 1);
+  }
+  function dot(ctx, x, y, r, fill, stroke, lw) {
+    ctx.beginPath(); ctx.arc(x, y, r, 0, 2 * Math.PI);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 2; ctx.stroke(); }
+  }
+
+  /* =====================================================================
+     ONGLET 1 — Régression
+     ===================================================================== */
+  var c1 = regCanvas("c1");
+  var M1 = { l: 86, r: 22, t: 44, b: 56 };
+  var XR = [10, 130], YR = [0, 2800], HX = [30, 110];
+  var R = {
+    rng: makeRng(seed0 ^ 0x1111), pts: [], level: 3, outlierOn: false, out: null,
+    hand: false, revealed: false, hy: [500, 900], showRes: true,
+    fit: { a: 0, b: 0 }, ghost: null, disp: null, drag: null, hover: null, dirty: true
+  };
+  function X1(x) { return M1.l + (x - XR[0]) / (XR[1] - XR[0]) * (c1.w - M1.l - M1.r); }
+  function Y1(y) { return c1.h - M1.b - (y - YR[0]) / (YR[1] - YR[0]) * (c1.h - M1.t - M1.b); }
+  function iX1(px) { return XR[0] + (px - M1.l) / (c1.w - M1.l - M1.r) * (XR[1] - XR[0]); }
+  function iY1(py) { return YR[0] + (c1.h - M1.b - py) / (c1.h - M1.t - M1.b) * (YR[1] - YR[0]); }
+  function inPlot1(p) { return p.x >= M1.l && p.x <= c1.w - M1.r && p.y >= M1.t && p.y <= c1.h - M1.b; }
+  function sd1() { return R.level * NOISE_EUR; }
+  function newOutlier() { return { x: 25, y: 2650, manual: true, lux: true }; }
+  function allPts() { return R.outlierOn ? R.pts.concat([R.out]) : R.pts; }
+  function handLine() { var a = (R.hy[1] - R.hy[0]) / (HX[1] - HX[0]); return { a: a, b: R.hy[0] - a * HX[0] }; }
+  function compVisible() { return !R.hand || R.revealed; }
+
+  function new1() {
+    R.pts = genApartments(R.rng, 40);
+    R.out = newOutlier();
+    applyRentNoise(R.pts, sd1());
+    refit();
+  }
+  function refit() {
+    R.fit = linFit(allPts());
+    R.ghost = R.outlierOn ? linFit(R.pts) : null;
+    if (!R.disp) R.disp = { a: R.fit.a, b: R.fit.b };
+    text1(); R.dirty = true;
+  }
+  function eqText(L) {
+    return "loyer ≈ " + frNum(L.a, 1) + NB + "€ × surface " + (L.b < -0.5 ? "−" : "+") + " " + frEuro(Math.abs(L.b));
+  }
+  function text1() {
+    var P = allPts(), cm = maeOf(P, R.fit.a, R.fit.b), H = handLine(), hm = maeOf(P, H.a, H.b);
+    $("noise1v").textContent = R.level ? "±" + NB + frEuro(sd1()) : "aucun";
+    $("reveal").classList.toggle("on", R.hand);
+    $("reveal").textContent = R.revealed ? "Cacher l’ordinateur" : "Révéler l’ordinateur";
+    var v = "";
+    if (!R.hand) {
+      $("eqLbl").textContent = "Ce que la machine a appris";
+      $("eq1").textContent = eqText(R.fit);
+      $("eq2").innerHTML = "Exemple&nbsp;: 60&nbsp;m² → environ <b>" + frEuro(R.fit.a * 60 + R.fit.b) + "&nbsp;/ mois</b>";
+      $("t1k").textContent = "Erreur moyenne";
+      $("t1v").textContent = frEuro(cm); $("t1v").classList.remove("q");
+      $("t2k").textContent = "Appartements";
+      $("t2v").textContent = P.length;
+      v = "En moyenne, la droite se trompe de <b>" + frEuro(cm) + "</b> par appartement.";
+      if (R.outlierOn) v += "<br>L’appartement de luxe (en rouge) tire la droite vers lui. Pointillés&nbsp;= droite sans lui.";
+    } else {
+      $("eqLbl").textContent = "Votre droite";
+      $("eq1").textContent = eqText(H);
+      $("eq2").innerHTML = "Ordinateur&nbsp;: " + (R.revealed ? "<b>" + eqText(R.fit) + "</b>" : "?");
+      $("t1k").textContent = "Erreur – ordinateur";
+      $("t1v").textContent = R.revealed ? frEuro(cm) : "?"; $("t1v").classList.toggle("q", !R.revealed);
+      $("t2k").textContent = "Erreur – votre droite";
+      $("t2v").textContent = frEuro(hm);
+      if (!R.revealed) {
+        v = "Faites glisser les deux poignées orange pour réduire l’erreur, puis «" + NB + "Révéler l’ordinateur" + NB + "» (<kbd>V</kbd>).";
+      } else {
+        var diff = Math.round(hm) - Math.round(cm);
+        if (diff > 0) v = "<span class=\"bad\">L’ordinateur gagne de " + frEuro(diff) + ".</span> Apprendre = chercher la droite qui fait le moins d’erreurs.";
+        else if (diff === 0) v = "<span class=\"good\">Égalité" + NB + "!</span> Vous avez trouvé (presque) la même droite que l’ordinateur.";
+        else v = "<span class=\"good\">Vous gagnez de " + frEuro(-diff) + "" + NB + "!</span> L’ordinateur minimise les écarts <i>au carré</i>&nbsp;: il redoute surtout les grosses erreurs.";
+      }
+    }
+    $("verdict1").innerHTML = v;
+  }
+
+  function draw1() {
+    var ctx = c1.ctx, W = c1.w, H = c1.h, i, P = allPts();
+    var pl = M1.l, pr = W - M1.r, pt = M1.t, pb = H - M1.b;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+    // grille et graduations
+    ctx.lineWidth = 1; ctx.strokeStyle = GRID; ctx.fillStyle = MUTED; ctx.font = font(18);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (var yv = 0; yv <= 2500; yv += 500) {
+      ctx.beginPath(); ctx.moveTo(pl, Y1(yv)); ctx.lineTo(pr, Y1(yv)); ctx.stroke();
+      ctx.fillText(frEuro(yv), pl - 8, Y1(yv));
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (var xv = 20; xv <= 120; xv += 20) {
+      ctx.beginPath(); ctx.moveTo(X1(xv), pt); ctx.lineTo(X1(xv), pb); ctx.stroke();
+      ctx.fillText(xv, X1(xv), pb + 6);
+    }
+    ctx.strokeStyle = MUTED; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pl, pt); ctx.lineTo(pl, pb); ctx.lineTo(pr, pb); ctx.stroke();
+    ctx.fillStyle = NAVY; ctx.font = font(20, true);
+    ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("Loyer (€" + NB + "/ mois)", 12, 26);
+    ctx.textAlign = "right";
+    ctx.fillText("Surface (m²)", pr, H - 8);
+
+    var C = R.disp, Hl = handLine(), active = R.hand ? Hl : C;
+    ctx.save();
+    ctx.beginPath(); ctx.rect(pl, pt - 6, pr - pl, pb - pt + 6); ctx.clip();
+    // écarts (résidus) : segments verticaux entre le point et la droite
+    if (R.showRes) {
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = R.hand ? "rgba(232,104,10,0.75)" : "rgba(90,107,115,0.65)";
+      ctx.beginPath();
+      for (i = 0; i < P.length; i++) {
+        ctx.moveTo(X1(P[i].x), Y1(P[i].y)); ctx.lineTo(X1(P[i].x), Y1(active.a * P[i].x + active.b));
+      }
+      ctx.stroke();
+    }
+    function line(L, color, w, dash) {
+      ctx.strokeStyle = color; ctx.lineWidth = w; ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(X1(XR[0]), Y1(L.a * XR[0] + L.b)); ctx.lineTo(X1(XR[1]), Y1(L.a * XR[1] + L.b)); ctx.stroke();
+      ctx.setLineDash([]);
+    }
+    if (compVisible()) {
+      if (R.ghost) line(R.ghost, MUTED, 2.5, [9, 7]);
+      line(C, NAVY, 4);
+    }
+    if (R.hand) line(Hl, ORANGE, 4);
+    ctx.restore();
+
+    // points
+    for (i = 0; i < P.length; i++) {
+      var p = P[i];
+      dot(ctx, X1(p.x), Y1(p.y), p.lux ? 9 : 7, p.lux ? RED : NAVY, "#fff", 2);
+    }
+    if (R.outlierOn) {
+      ctx.fillStyle = RED; ctx.font = font(19, true); ctx.textAlign = "left"; ctx.textBaseline = "middle";
+      ctx.fillText("appartement de luxe", X1(R.out.x) + 14, Y1(R.out.y));
+    }
+    // poignées de la droite à la main (dessinées en dernier)
+    function handles() {
+    if (R.hand) for (i = 0; i < 2; i++) {
+      dot(ctx, X1(HX[i]), Y1(R.hy[i]), 13, ORANGE, "#fff", 3);
+      ctx.strokeStyle = "#fff"; ctx.lineWidth = 2.5;
+      var hx = X1(HX[i]), hy = Y1(R.hy[i]);
+      ctx.beginPath(); ctx.moveTo(hx, hy - 6); ctx.lineTo(hx, hy + 6); ctx.moveTo(hx - 4, hy - 3); ctx.lineTo(hx, hy - 7); ctx.lineTo(hx + 4, hy - 3);
+      ctx.moveTo(hx - 4, hy + 3); ctx.lineTo(hx, hy + 7); ctx.lineTo(hx + 4, hy + 3); ctx.stroke();
+    }
+    }
+    // survol : prédiction pour la surface sous la souris
+    if (R.hover && !R.drag && hitHandle(R.hover) < 0 && !hitPoint1(R.hover)) {
+      var L = compVisible() && !R.hand ? R.fit : (R.hand ? Hl : null);
+      if (L) {
+        var sx = clamp(Math.round(iX1(R.hover.x)), SURF_MIN - 5, SURF_MAX + 5), py = L.a * sx + L.b;
+        if (py > YR[0] && py < YR[1]) {
+          ctx.strokeStyle = R.hand ? ORANGE : NAVY; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
+          ctx.beginPath(); ctx.moveTo(X1(sx), pb); ctx.lineTo(X1(sx), Y1(py)); ctx.lineTo(pl, Y1(py)); ctx.stroke();
+          ctx.setLineDash([]);
+          dot(ctx, X1(sx), Y1(py), 6, "#fff", R.hand ? ORANGE : NAVY, 3);
+          labelBox(ctx, sx + NB + "m² → ≈" + NB + frEuro(py), X1(sx), Y1(py), W, H, R.hand ? ORANGE : NAVY);
+        }
+      }
+    }
+    handles();
+  }
+
+  // ---- souris ----
+  function hitPoint1(p) {
+    var P = allPts(), best = -1, bd = 16 * 16;
+    for (var i = 0; i < P.length; i++) {
+      var dx = X1(P[i].x) - p.x, dy = Y1(P[i].y) - p.y, d = dx * dx + dy * dy;
+      if (d <= bd) { bd = d; best = i; }
+    }
+    return best < 0 ? null : P[best];
+  }
+  function hitHandle(p) {
+    if (!R.hand) return -1;
+    for (var i = 0; i < 2; i++) if (Math.hypot(X1(HX[i]) - p.x, Y1(R.hy[i]) - p.y) < 24) return i;
+    return -1;
+  }
+  c1.el.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+  c1.el.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    var p = evtPos(c1, e);
+    if (e.button === 2) {
+      var q = hitPoint1(p);
+      if (q && q.lux) { $("outlier").checked = false; R.outlierOn = false; refit(); }
+      else if (q && R.pts.length > 2) { R.pts.splice(R.pts.indexOf(q), 1); refit(); }
+      return;
+    }
+    if (e.button !== 0) return;
+    var h = hitHandle(p);
+    if (h >= 0) R.drag = { kind: "h", i: h };
+    else {
+      var pt = hitPoint1(p);
+      if (pt) R.drag = { kind: "p", p: pt };
+      else if (inPlot1(p)) {
+        var np = { x: clamp(iX1(p.x), XR[0] + 1, XR[1] - 1), y: clamp(iY1(p.y), 20, YR[1] - 20), manual: true, e: 0 };
+        R.pts.push(np); R.drag = { kind: "p", p: np }; refit();
+      }
+    }
+    if (R.drag) { try { c1.el.setPointerCapture(e.pointerId); } catch (err) {} }
+  });
+  c1.el.addEventListener("pointermove", function (e) {
+    var p = evtPos(c1, e);
+    R.hover = inPlot1(p) ? p : null;
+    if (R.drag) {
+      if (R.drag.kind === "h") R.hy[R.drag.i] = clamp(iY1(p.y), YR[0], YR[1]);
+      else {
+        R.drag.p.x = clamp(iX1(p.x), XR[0] + 1, XR[1] - 1);
+        R.drag.p.y = clamp(iY1(p.y), 20, YR[1] - 20);
+        R.drag.p.manual = true;
+      }
+      refit();
+    } else {
+      c1.el.style.cursor = (hitHandle(p) >= 0 || hitPoint1(p)) ? "grab" : "crosshair";
+    }
+    R.dirty = true;
+  });
+  function endDrag1() { if (R.drag) { R.drag = null; R.dirty = true; } }
+  c1.el.addEventListener("pointerup", endDrag1);
+  c1.el.addEventListener("pointercancel", endDrag1);
+  c1.el.addEventListener("pointerleave", function () { R.hover = null; R.dirty = true; });
+
+  // ---- réglages ----
+  function setOutlier(v) { R.outlierOn = v; $("outlier").checked = v; refit(); }
+  function setHand(v) { R.hand = v; R.revealed = false; $("hand").checked = v; refit(); }
+  function toggleReveal() { if (!R.hand) return; R.revealed = !R.revealed; refit(); }
+  $("noise1").value = R.level;
+  $("noise1").addEventListener("input", function () { R.level = +this.value; applyRentNoise(R.pts, sd1()); refit(); });
+  $("outlier").addEventListener("change", function () { setOutlier(this.checked); });
+  $("hand").addEventListener("change", function () { setHand(this.checked); });
+  $("showRes").addEventListener("change", function () { R.showRes = this.checked; R.dirty = true; });
+  $("reveal").addEventListener("click", toggleReveal);
+  $("new1").addEventListener("click", new1);
+
+  /* =====================================================================
+     ONGLET 2 — Classification (k plus proches voisins)
+     ===================================================================== */
+  var c2 = regCanvas("c2"), c2b = regCanvas("c2b");
+  var G2 = 120;
+  var CLASS = ["végétation", "bâti"], CCOL = [GREEN, NAVY];
+  var TINT = [[46, 139, 62], [28, 84, 128]];
+  var K = {
+    rng: makeRng(seed0 ^ 0x2222), train: [], test: [], noise: 0.16, k: 1, showTest: false,
+    curve: null, grid: new Float32Array(G2 * G2), probe: null, pinned: false, dirty: true, chartDirty: true
+  };
+  var bg2 = document.createElement("canvas"); bg2.width = G2; bg2.height = G2;
+  var bg2ctx = bg2.getContext("2d"), bg2img = bg2ctx.createImageData(G2, G2);
+
+  function new2() {
+    var s = genParcelSet(K.rng, K.noise);
+    K.train = s.train; K.test = s.test;
+    relabel2();
+  }
+  function relabel2() {
+    applyLabelNoise(K.train, K.noise); applyLabelNoise(K.test, K.noise);
+    K.curve = { train: knnCurve(K.train, K.train, KMAX), test: knnCurve(K.train, K.test, KMAX) };
+    regrid2();
+  }
+  function regrid2() {
+    var i, j, d = bg2img.data;
+    for (j = 0; j < G2; j++) for (i = 0; i < G2; i++) {
+      var x = (i + 0.5) / G2, y = 1 - (j + 0.5) / G2, v = knnVote(K.train, x, y, K.k);
+      var tot = v.n1 + v.n0, s = tot ? v.n1 / tot - 0.5 : 0;
+      if (s === 0) s = v.c ? 0.001 : -0.001;
+      K.grid[j * G2 + i] = s;
+      var C = TINT[v.c], a = 0.15 + 0.17 * Math.min(1, Math.abs(s) * 2), o = (j * G2 + i) * 4;
+      d[o] = 255 + (C[0] - 255) * a; d[o + 1] = 255 + (C[1] - 255) * a; d[o + 2] = 255 + (C[2] - 255) * a; d[o + 3] = 255;
+    }
+    bg2ctx.putImageData(bg2img, 0, 0);
+    text2(); K.dirty = true; K.chartDirty = true;
+  }
+  function bestK() {
+    var b = 1;
+    for (var k = 1; k <= KMAX; k++) if (K.curve.test[k] > K.curve.test[b] + 1e-9) b = k;
+    return b;
+  }
+  function text2() {
+    var tr = K.curve.train[K.k], te = K.curve.test[K.k], bk = bestK(), best = K.curve.test[bk];
+    $("k2v").textContent = K.k;
+    $("sTrain").textContent = frPct(tr);
+    $("sTest").textContent = frPct(te);
+    $("noise2v").textContent = Math.round(K.noise * 100) + NB + "%";
+    var v;
+    if (K.k <= 2) v = "<span class=\"bad\">Par cœur&nbsp;:</span> la frontière contourne chaque point, même les relevés erronés → <b>surapprentissage</b>.";
+    else if (te >= best - 0.015) v = "<span class=\"good\">Bon compromis&nbsp;:</span> parmi les meilleurs scores sur des points jamais vus (meilleur k ici&nbsp;: " + bk + ").";
+    else if (K.k > bk && K.k >= 12) v = "<span class=\"bad\">Trop lisse&nbsp;:</span> les routes et le hameau s’effacent, la carte ignore les détails → <b>sous-apprentissage</b>.";
+    else if (K.k > bk) v = "Un peu trop lisse&nbsp;: le score sur les points jamais vus redescend (meilleur k ici&nbsp;: " + bk + ").";
+    else v = "Encore un peu collé aux points (meilleur k ici&nbsp;: " + bk + ").";
+    $("verdict2").innerHTML = v;
+    vote2();
+  }
+  function voteText(v) {
+    var w = v.c ? v.n1 : v.n0, l = v.c ? v.n0 : v.n1;
+    return w + " contre " + l + " → " + CLASS[v.c] + (w === l ? " (le plus proche départage)" : "");
+  }
+  function vote2() {
+    if (!K.probe) {
+      $("vote").innerHTML = "<span class=\"m\">Survolez la carte&nbsp;: les k voisins votent. Clic&nbsp;= figer le point.</span>";
+      return;
+    }
+    var v = knnVote(K.train, K.probe.x, K.probe.y, K.k);
+    $("vote").innerHTML = "Vote" + NB + ": " + voteText(v) + (K.pinned ? " <span class=\"m\">(figé)</span>" : "");
+  }
+  function P2(x, y) { return { x: x * c2.w, y: (1 - y) * c2.h }; }
+
+  function draw2() {
+    var ctx = c2.ctx, W = c2.w, H = c2.h, i, j;
+    ctx.clearRect(0, 0, W, H);
+    ctx.imageSmoothingEnabled = true;
+    var cw = W / G2, ch = H / G2;
+    ctx.drawImage(bg2, 0, 0, W, H);
+    // frontière (carrés marchants sur les centres de cellules)
+    ctx.strokeStyle = "rgba(16,57,75,0.8)"; ctx.lineWidth = 2.2; ctx.lineCap = "round";
+    ctx.beginPath();
+    var g = K.grid;
+    for (j = 0; j < G2 - 1; j++) for (i = 0; i < G2 - 1; i++) {
+      var v00 = g[j * G2 + i], v10 = g[j * G2 + i + 1], v01 = g[(j + 1) * G2 + i], v11 = g[(j + 1) * G2 + i + 1];
+      var s = [], x0 = (i + 0.5) * cw, y0 = (j + 0.5) * ch;
+      if ((v00 < 0) !== (v10 < 0)) s.push([x0 + cw * v00 / (v00 - v10), y0]);
+      if ((v10 < 0) !== (v11 < 0)) s.push([x0 + cw, y0 + ch * v10 / (v10 - v11)]);
+      if ((v01 < 0) !== (v11 < 0)) s.push([x0 + cw * v01 / (v01 - v11), y0 + ch]);
+      if ((v00 < 0) !== (v01 < 0)) s.push([x0, y0 + ch * v00 / (v00 - v01)]);
+      if (s.length >= 2) {
+        ctx.moveTo(s[0][0], s[0][1]); ctx.lineTo(s[1][0], s[1][1]);
+        if (s.length === 4) { ctx.moveTo(s[2][0], s[2][1]); ctx.lineTo(s[3][0], s[3][1]); }
+      }
+    }
+    ctx.stroke();
+
+    // voisins du curseur
+    var v = null;
+    if (K.probe) {
+      v = knnVote(K.train, K.probe.x, K.probe.y, K.k);
+      var pp = P2(K.probe.x, K.probe.y);
+      ctx.lineWidth = 2.5;
+      for (i = 0; i < v.idx.length; i++) {
+        var q = K.train[v.idx[i]], qp = P2(q.x, q.y);
+        ctx.strokeStyle = q.c ? "rgba(16,57,75,0.85)" : "rgba(46,139,62,0.95)";
+        ctx.beginPath(); ctx.moveTo(pp.x, pp.y); ctx.lineTo(qp.x, qp.y); ctx.stroke();
+      }
+    }
+    // points d'entraînement
+    for (i = 0; i < K.train.length; i++) {
+      var t = K.train[i], tp = P2(t.x, t.y);
+      dot(ctx, tp.x, tp.y, 6.5, CCOL[t.c], "#fff", 1.8);
+    }
+    if (v) for (i = 0; i < v.idx.length; i++) {
+      var nq = K.train[v.idx[i]], np = P2(nq.x, nq.y);
+      dot(ctx, np.x, np.y, 10, null, ORANGE, 3);
+    }
+    // points de test (creux) ; croix rouge si mal prédit
+    if (K.showTest) for (i = 0; i < K.test.length; i++) {
+      var e = K.test[i], ep = P2(e.x, e.y);
+      dot(ctx, ep.x, ep.y, 7.5, null, "#fff", 6);
+      dot(ctx, ep.x, ep.y, 7.5, null, CCOL[e.c], 3);
+      if (knnVote(K.train, e.x, e.y, K.k).c !== e.c) {
+        ctx.strokeStyle = RED; ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(ep.x - 5, ep.y - 5); ctx.lineTo(ep.x + 5, ep.y + 5);
+        ctx.moveTo(ep.x + 5, ep.y - 5); ctx.lineTo(ep.x - 5, ep.y + 5); ctx.stroke();
+      }
+    }
+    // échelle et nord
+    var km = W / MAP_KM;
+    roundRect(ctx, 10, H - 50, km + 26, 40, 6); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+    ctx.fillStyle = NAVY; ctx.fillRect(23, H - 22, km, 5);
+    ctx.font = font(18, true); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("1" + NB + "km", 23 + km / 2, H - 28);
+    roundRect(ctx, W - 46, 10, 36, 54, 6); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+    ctx.fillStyle = NAVY;
+    ctx.beginPath(); ctx.moveTo(W - 28, 16); ctx.lineTo(W - 37, 38); ctx.lineTo(W - 28, 33); ctx.lineTo(W - 19, 38); ctx.closePath(); ctx.fill();
+    ctx.fillText("N", W - 28, 58);
+    // curseur et vote
+    if (v) {
+      var cp = P2(K.probe.x, K.probe.y);
+      dot(ctx, cp.x, cp.y, 9, "#fff", NAVY, 3);
+      dot(ctx, cp.x, cp.y, 3.5, CCOL[v.c], null);
+      labelBox(ctx, voteText(v), cp.x, cp.y, W, H, CCOL[v.c]);
+    }
+  }
+
+  function draw2b() {
+    var ctx = c2b.ctx, W = c2b.w, H = c2b.h, ml = 52, mr = 12, mt = 10, mb = 26, pw = W - ml - mr, ph = H - mt - mb, k;
+    ctx.clearRect(0, 0, W, H);
+    function xk(k) { return ml + (k - 1) / (KMAX - 1) * pw; }
+    var lo = 1;
+    for (k = 1; k <= KMAX; k++) lo = Math.min(lo, K.curve.test[k], K.curve.train[k]);
+    lo = Math.min(0.6, Math.floor(lo * 10) / 10);
+    function yv(a) { return mt + ph * (1 - (clamp(a, lo, 1) - lo) / (1 - lo)); }
+    ctx.font = font(18); ctx.fillStyle = MUTED; ctx.lineWidth = 1;
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    [lo, (lo + 1) / 2, 1].forEach(function (a) {
+      ctx.strokeStyle = GRID; ctx.beginPath(); ctx.moveTo(ml, yv(a)); ctx.lineTo(ml + pw, yv(a)); ctx.stroke();
+      ctx.fillText(frPct(a), ml - 6, yv(a));
+    });
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    [1, 5, 10, 15, 20, 25].forEach(function (kk) { ctx.fillText(kk, xk(kk), mt + ph + 4); });
+    // k courant
+    ctx.strokeStyle = MUTED; ctx.setLineDash([4, 4]); ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(xk(K.k), mt); ctx.lineTo(xk(K.k), mt + ph); ctx.stroke(); ctx.setLineDash([]);
+    function curve(a, color) {
+      ctx.strokeStyle = color; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.beginPath();
+      for (k = 1; k <= KMAX; k++) { if (k === 1) ctx.moveTo(xk(k), yv(a[k])); else ctx.lineTo(xk(k), yv(a[k])); }
+      ctx.stroke();
+      dot(ctx, xk(K.k), yv(a[K.k]), 6, color, "#fff", 2);
+    }
+    curve(K.curve.train, NAVY);
+    curve(K.curve.test, ORANGE);
+    var bk = bestK();
+    ctx.fillStyle = "#B9530A"; ctx.font = font(18, true); ctx.textAlign = "center"; ctx.textBaseline = "bottom";
+    var by = yv(K.curve.test[bk]) - 8;
+    ctx.fillText("▼", xk(bk), by + 4);
+  }
+
+  c2.el.addEventListener("pointermove", function (e) {
+    if (K.pinned) return;
+    var p = evtPos(c2, e);
+    K.probe = { x: clamp(p.x / c2.w, 0, 1), y: clamp(1 - p.y / c2.h, 0, 1) };
+    vote2(); K.dirty = true;
+  });
+  c2.el.addEventListener("pointerdown", function (e) {
+    e.preventDefault();
+    var p = evtPos(c2, e);
+    var np = { x: clamp(p.x / c2.w, 0, 1), y: clamp(1 - p.y / c2.h, 0, 1) };
+    if (K.pinned && K.probe && Math.hypot((K.probe.x - np.x) * c2.w, (K.probe.y - np.y) * c2.h) < 14) K.pinned = false;
+    else K.pinned = true;
+    K.probe = np; vote2(); K.dirty = true;
+  });
+  c2.el.addEventListener("pointerleave", function () { if (!K.pinned) { K.probe = null; vote2(); K.dirty = true; } });
+
+  function setK2(k) {
+    k = clamp(k, 1, KMAX);
+    if (k === K.k) return;
+    K.k = k; $("k2").value = k; regrid2();
+  }
+  function setShowTest(v) { K.showTest = v; $("showTest").checked = v; K.dirty = true; }
+  $("k2").value = K.k;
+  $("noise2").value = Math.round(K.noise * 100);
+  $("k2").addEventListener("input", function () { setK2(+this.value); });
+  $("noise2").addEventListener("input", function () { K.noise = this.value / 100; relabel2(); });
+  $("showTest").addEventListener("change", function () { setShowTest(this.checked); });
+  $("new2").addEventListener("click", new2);
+
+  /* =====================================================================
+     ONGLET 3 — Clustering (k-moyennes)
+     ===================================================================== */
+  var c3 = regCanvas("c3"), c3b = regCanvas("c3b");
+  var M3 = { l: 74, r: 22, t: 44, b: 56 };
+  var KCOL = ["#10394B", "#E8680A", "#2E8B3E", "#C81E1E", "#7A4E9E", "#2C8FB8"];
+  var KRGB = [[16, 57, 75], [232, 104, 10], [46, 139, 62], [200, 30, 30], [122, 78, 158], [44, 143, 184]];
+  var M = {
+    rng: makeRng(seed0 ^ 0x3333), pts: [], k: 4, cents: null, disp: null, labels: null, phase: 0, done: false,
+    iter: 0, changed: 0, hist: [], trails: [], runs: [], auto: false, timer: null, anim: null, start: "", dirty: true
+  };
+  var VG = 90, vor = document.createElement("canvas"); vor.width = VG; vor.height = VG;
+  var vorCtx = vor.getContext("2d"), vorImg = vorCtx.createImageData(VG, VG);
+  function X3(u) { return M3.l + u * (c3.w - M3.l - M3.r); }
+  function Y3(v) { return c3.h - M3.b - v * (c3.h - M3.t - M3.b); }
+
+  function new3(nb) {
+    M.pts = genBlobs(M.rng, nb || (3 + Math.floor(M.rng() * 3)));
+    M.runs = [];
+    reset3();
+  }
+  function reset3() {
+    stopAuto();
+    M.cents = null; M.disp = null; M.anim = null; M.labels = newLabels(M.pts.length);
+    M.phase = 0; M.done = false; M.iter = 0; M.hist = []; M.trails = []; M.start = "";
+    text3(); M.dirty = true;
+  }
+  function place3(kind) {
+    stopAuto();
+    var c;
+    if (kind === "bad") {
+      var b = badStart(M.rng, M.pts, M.k, 40);
+      c = b.cents;
+      M.start = b.worstInertia > b.bestInertia * 1.1 ? "bad" : "badfail";
+    } else { c = forgyCentres(M.rng, M.pts, M.k); M.start = "random"; }
+    M.cents = c.map(function (q) { return { x: q.x, y: q.y }; });
+    M.disp = c.map(function (q) { return { x: q.x, y: q.y }; });
+    M.trails = c.map(function (q) { return [{ x: q.x, y: q.y }]; });
+    M.labels = newLabels(M.pts.length);
+    M.phase = 0; M.done = false; M.iter = 0; M.hist = []; M.anim = null;
+    text3(); M.dirty = true;
+  }
+  function finishAnim() {
+    if (!M.anim) return;
+    for (var j = 0; j < M.disp.length; j++) { M.disp[j].x = M.cents[j].x; M.disp[j].y = M.cents[j].y; }
+    M.anim = null;
+  }
+  function step3() {
+    if (!M.cents) { place3("random"); return; }
+    if (M.done) return;
+    finishAnim();
+    if (M.phase !== 1) {
+      var ch = assignStep(M.pts, M.cents, M.labels);
+      M.changed = ch;
+      if (ch === 0 && M.hist.length) {
+        M.done = true; M.phase = 0; stopAuto();
+        M.runs.push({ v: inertiaOf(M.pts, M.labels, M.cents), k: M.k });
+        if (M.runs.length > 6) M.runs.shift();
+      } else {
+        M.phase = 1; M.hist.push(inertiaOf(M.pts, M.labels, M.cents));
+      }
+    } else {
+      var from = M.disp.map(function (q) { return { x: q.x, y: q.y }; });
+      updateStep(M.pts, M.labels, M.cents);
+      for (var j = 0; j < M.cents.length; j++) M.trails[j].push({ x: M.cents[j].x, y: M.cents[j].y });
+      M.anim = { from: from, t0: performance.now(), dur: 450 };
+      M.phase = 2; M.iter++;
+      M.hist.push(inertiaOf(M.pts, M.labels, M.cents));
+    }
+    text3(); M.dirty = true;
+  }
+  function scheduleAuto() {
+    clearTimeout(M.timer);
+    M.timer = setTimeout(function () {
+      if (!M.auto) return;
+      step3();
+      if (M.auto && !M.done) scheduleAuto(); else stopAuto();
+    }, 750);
+  }
+  function stopAuto() {
+    M.auto = false; clearTimeout(M.timer);
+    $("auto3").textContent = "Lecture auto"; $("auto3").classList.remove("sel");
+  }
+  function toggleAuto() {
+    if (M.auto) { stopAuto(); return; }
+    if (!M.cents || M.done) place3("random");
+    M.auto = true; $("auto3").textContent = "Pause"; $("auto3").classList.add("sel");
+    scheduleAuto();
+  }
+  function fmtI(v) { return frNum(v * 100, 1); }
+  function text3() {
+    $("k3v").textContent = M.k;
+    $("ph1").classList.toggle("on", M.phase === 1);
+    $("ph2").classList.toggle("on", M.phase === 2);
+    var s;
+    if (!M.cents) s = "Appuyez sur «" + NB + "Placer les centres" + NB + "» (ou Espace).";
+    else if (M.done) s = "<span class=\"good\">Terminé" + NB + ":</span> plus aucun point ne change de groupe.";
+    else if (M.phase === 0) s = (M.start === "bad" ? "Départ malchanceux préparé" : M.start === "badfail" ? "Départ au hasard (pas de piège trouvé)" : "Centres placés au hasard") + ". Appuyez sur «" + NB + "Une étape" + NB + "».";
+    else if (M.phase === 1) s = "Itération " + (M.iter + 1) + " · " + M.changed + " point" + (M.changed > 1 ? "s" : "") + " " + (M.changed > 1 ? "ont" : "a") + " changé de groupe";
+    else s = "Itération " + M.iter + " · les centres se déplacent (traînées)";
+    $("status3").innerHTML = s;
+    $("inert").textContent = M.hist.length ? fmtI(M.hist[M.hist.length - 1]) : "–";
+    $("step3").disabled = !!M.done;
+    var r = "";
+    if (M.runs.length) {
+      var best = Infinity;
+      M.runs.forEach(function (q) { best = Math.min(best, q.v); });
+      r = "Inertie finale des essais&nbsp;: " + M.runs.map(function (q) {
+        var t = fmtI(q.v);
+        return q.v <= best * 1.005 ? "<b class=\"best\">" + t + "</b>" : (q.v > best * 1.1 ? "<span class=\"worse\">" + t + "</span>" : t);
+      }).join(" · ");
+      r += "<div class=\"hint\">Un mauvais départ au hasard peut donner de mauvais groupes&nbsp;: on relance plusieurs fois et on garde l’essai à l’inertie la plus basse.</div>";
+    } else {
+      r = "<div class=\"hint\">Inertie = somme des distances au carré entre chaque point et son centre. Plus elle est basse, plus les groupes sont serrés.</div>";
+    }
+    $("runs3").innerHTML = r;
+    M.chartDirty = true;
+  }
+
+  function draw3() {
+    var ctx = c3.ctx, W = c3.w, H = c3.h, i, j;
+    var pl = M3.l, pr = W - M3.r, pt = M3.t, pb = H - M3.b;
+    ctx.clearRect(0, 0, W, H);
+    ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, W, H);
+    // zones du centre le plus proche (teinte légère)
+    if (M.disp) {
+      var d = vorImg.data;
+      for (j = 0; j < VG; j++) for (i = 0; i < VG; i++) {
+        var u = (i + 0.5) / VG, v = 1 - (j + 0.5) / VG, best = 0, bd = Infinity;
+        for (var c = 0; c < M.disp.length; c++) {
+          var dx = u - M.disp[c].x, dy = v - M.disp[c].y, dd = dx * dx + dy * dy;
+          if (dd < bd) { bd = dd; best = c; }
+        }
+        var C = KRGB[best], o = (j * VG + i) * 4, a = 0.10;
+        d[o] = 255 + (C[0] - 255) * a; d[o + 1] = 255 + (C[1] - 255) * a; d[o + 2] = 255 + (C[2] - 255) * a; d[o + 3] = 255;
+      }
+      vorCtx.putImageData(vorImg, 0, 0);
+      ctx.imageSmoothingEnabled = false;
+      ctx.drawImage(vor, pl, pt, pr - pl, pb - pt);
+      ctx.imageSmoothingEnabled = true;
+    }
+    // grille et axes
+    ctx.lineWidth = 1; ctx.strokeStyle = "rgba(90,107,115,0.18)"; ctx.fillStyle = MUTED; ctx.font = font(18);
+    ctx.textAlign = "right"; ctx.textBaseline = "middle";
+    for (var rv = 10; rv <= 50; rv += 10) {
+      var yy = Y3((rv - 10) / 40);
+      ctx.beginPath(); ctx.moveTo(pl, yy); ctx.lineTo(pr, yy); ctx.stroke();
+      ctx.fillText(rv + NB + "k€", pl - 8, yy);
+    }
+    ctx.textAlign = "center"; ctx.textBaseline = "top";
+    for (var dv = 0; dv <= 250; dv += 50) {
+      var xx = X3(dv / 250);
+      ctx.beginPath(); ctx.moveTo(xx, pt); ctx.lineTo(xx, pb); ctx.stroke();
+      ctx.fillText(dv, xx, pb + 6);
+    }
+    ctx.strokeStyle = MUTED; ctx.lineWidth = 1.5;
+    ctx.beginPath(); ctx.moveTo(pl, pt); ctx.lineTo(pl, pb); ctx.lineTo(pr, pb); ctx.stroke();
+    ctx.fillStyle = NAVY; ctx.font = font(20, true); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
+    ctx.fillText("Revenu médian (k€" + NB + "/ an)", 12, 26);
+    ctx.textAlign = "right"; ctx.fillText("Densité (habitants / ha)", pr, H - 8);
+
+    // étape 1 : traits point → centre
+    if (M.phase === 1 && M.disp) {
+      ctx.lineWidth = 1.2;
+      for (i = 0; i < M.pts.length; i++) {
+        var L = M.labels[i]; if (L < 0) continue;
+        ctx.strokeStyle = "rgba(" + KRGB[L].join(",") + ",0.30)";
+        ctx.beginPath(); ctx.moveTo(X3(M.pts[i].x), Y3(M.pts[i].y)); ctx.lineTo(X3(M.disp[L].x), Y3(M.disp[L].y)); ctx.stroke();
+      }
+    }
+    // points
+    for (i = 0; i < M.pts.length; i++) {
+      var lb = M.labels[i];
+      dot(ctx, X3(M.pts[i].x), Y3(M.pts[i].y), 6.5, lb >= 0 ? KCOL[lb] : "#9AA8AE", "#fff", 1.6);
+    }
+    // phase en cours, écrite en grand en haut du graphique
+    var ban = null, bc = ORANGE;
+    if (M.cents) {
+      if (M.done) { ban = "Terminé" + NB + ": plus aucun point ne change de groupe"; bc = GREEN; }
+      else if (M.phase === 1) ban = "1. Chaque point rejoint le centre le plus proche";
+      else if (M.phase === 2) ban = "2. Chaque centre va au milieu de son groupe";
+      else { ban = "Centres placés au hasard"; bc = MUTED; }
+    }
+    function banner() {
+      if (!ban) return;
+      ctx.font = font(26, true);
+      var bw = ctx.measureText(ban).width + 28, bx = (pl + pr - bw) / 2;
+      roundRect(ctx, bx, pt + 6, bw, 42, 9);
+      ctx.fillStyle = "rgba(255,255,255,0.93)"; ctx.fill();
+      ctx.strokeStyle = bc; ctx.lineWidth = 3; ctx.stroke();
+      ctx.fillStyle = bc === MUTED ? NAVY : bc; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText(ban, (pl + pr) / 2, pt + 28);
+    }
+    // traînées et centres
+    if (M.disp) {
+      for (j = 0; j < M.disp.length; j++) {
+        var tr = M.trails[j], last = tr.length - 1;
+        if (M.anim) last--; // le dernier point de la traînée est en cours d'animation
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 6; ctx.lineJoin = "round";
+        ctx.beginPath(); ctx.moveTo(X3(tr[0].x), Y3(tr[0].y));
+        for (i = 1; i <= last; i++) ctx.lineTo(X3(tr[i].x), Y3(tr[i].y));
+        ctx.lineTo(X3(M.disp[j].x), Y3(M.disp[j].y)); ctx.stroke();
+        ctx.strokeStyle = KCOL[j]; ctx.lineWidth = 3; ctx.setLineDash([7, 5]); ctx.stroke(); ctx.setLineDash([]);
+        for (i = 0; i <= last; i++) dot(ctx, X3(tr[i].x), Y3(tr[i].y), 4.5, KCOL[j], "#fff", 1.5);
+      }
+      for (j = 0; j < M.disp.length; j++) {
+        var cx = X3(M.disp[j].x), cy = Y3(M.disp[j].y), r = 15;
+        ctx.lineCap = "round";
+        ctx.strokeStyle = "#fff"; ctx.lineWidth = 12;
+        ctx.beginPath(); ctx.moveTo(cx - r, cy - r); ctx.lineTo(cx + r, cy + r); ctx.moveTo(cx + r, cy - r); ctx.lineTo(cx - r, cy + r); ctx.stroke();
+        ctx.strokeStyle = KCOL[j]; ctx.lineWidth = 7;
+        ctx.stroke();
+        ctx.lineCap = "butt";
+      }
+    }
+    banner();
+  }
+  function draw3b() {
+    var ctx = c3b.ctx, W = c3b.w, H = c3b.h, ml = 8, mr = 8, mt = 8, mb = 8, h = M.hist, i;
+    ctx.clearRect(0, 0, W, H);
+    roundRect(ctx, 0, 0, W, H, 8); ctx.fillStyle = "#EEF3F5"; ctx.fill();
+    if (!h.length) {
+      ctx.fillStyle = MUTED; ctx.font = font(18); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("La courbe de l’inertie s’affichera ici, étape par étape.", W / 2, H / 2);
+      return;
+    }
+    var ymax = h[0] * 1.08, n = Math.max(h.length, 8), pw = W - ml - mr, ph = H - mt - mb;
+    function px(k) { return ml + 10 + k / (n - 1) * (pw - 20); }
+    function py(v) { return mt + ph * (1 - v / ymax); }
+    ctx.strokeStyle = ORANGE; ctx.lineWidth = 3; ctx.lineJoin = "round"; ctx.beginPath();
+    for (i = 0; i < h.length; i++) { if (i) ctx.lineTo(px(i), py(h[i])); else ctx.moveTo(px(i), py(h[i])); }
+    ctx.stroke();
+    for (i = 0; i < h.length; i++) dot(ctx, px(i), py(h[i]), 4.5, i % 2 ? ORANGE : NAVY, "#fff", 1.5);
+  }
+
+  function setK3(k) {
+    k = clamp(k, 2, 6);
+    if (k === M.k) return;
+    M.k = k; $("k3").value = k; M.runs = []; reset3();
+  }
+  $("k3").value = M.k;
+  $("k3").addEventListener("input", function () { setK3(+this.value); });
+  $("place").addEventListener("click", function () { place3("random"); });
+  $("step3").addEventListener("click", function () { stopAuto(); step3(); });
+  $("auto3").addEventListener("click", toggleAuto);
+  $("reset3").addEventListener("click", reset3);
+  $("bad3").addEventListener("click", function () { place3("bad"); });
+  $("new3").addEventListener("click", function () { new3(); });
+
+  /* =====================================================================
+     Onglets, pied de page, clavier, boucle d'animation
+     ===================================================================== */
+  var HONEST = "Données inventées pour l’exemple";
+  var KEYS = {
+    1: "<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> onglets · <kbd>A</kbd> aberrante · <kbd>M</kbd> à la main · <kbd>V</kbd> révéler · <kbd>E</kbd> écarts · <kbd>N</kbd> nouveaux points",
+    2: "<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> onglets · <kbd>←</kbd> <kbd>→</kbd> k · <kbd>T</kbd> points de test · <kbd>N</kbd> nouveaux points · clic&nbsp;= figer",
+    3: "<kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> onglets · <kbd>Espace</kbd> étape · <kbd>A</kbd> auto · <kbd>P</kbd> placer · <kbd>B</kbd> malchanceux · <kbd>R</kbd> recommencer · <kbd>←</kbd> <kbd>→</kbd> k"
+  };
+  function showTab(n) {
+    current = n;
+    document.querySelectorAll(".tab").forEach(function (b) { b.classList.toggle("active", +b.dataset.tab === n); });
+    document.querySelectorAll(".panel").forEach(function (p) { p.classList.toggle("active", p.id === "tab" + n); });
+    $("honest").textContent = HONEST;
+    $("keys").innerHTML = "Raccourcis&nbsp;: " + KEYS[n];
+    if (n !== 3) stopAuto();
+    R.dirty = K.dirty = K.chartDirty = M.dirty = M.chartDirty = true;
+  }
+  document.querySelectorAll(".tab").forEach(function (b) {
+    b.addEventListener("click", function () { showTab(+b.dataset.tab); });
+  });
+  // les boutons et cases ne gardent pas le focus (sinon Espace les déclencherait)
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest("button"); if (b) b.blur();
+  });
+  document.querySelectorAll("input[type=checkbox]").forEach(function (c) { c.addEventListener("change", function () { c.blur(); }); });
+  document.querySelectorAll("input[type=range]").forEach(function (c) { c.addEventListener("change", function () { c.blur(); }); });
+
+  window.addEventListener("keydown", function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    var key = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if (key === "1" || key === "2" || key === "3") { showTab(+key); e.preventDefault(); return; }
+    var onRange = e.target && e.target.type === "range";
+    if (key === "n") { if (current === 1) new1(); else if (current === 2) new2(); else new3(); return; }
+    if (current === 1) {
+      if (key === "a") setOutlier(!R.outlierOn);
+      else if (key === "m") setHand(!R.hand);
+      else if (key === "v") toggleReveal();
+      else if (key === "e") { R.showRes = !R.showRes; $("showRes").checked = R.showRes; R.dirty = true; }
+    } else if (current === 2) {
+      if ((key === "ArrowRight" || key === "ArrowLeft") && !onRange) { e.preventDefault(); setK2(K.k + (key === "ArrowRight" ? 1 : -1)); }
+      else if (key === "t") setShowTest(!K.showTest);
+    } else {
+      if (key === " " || key === "Enter") {
+        e.preventDefault();
+        if (!e.repeat) { stopAuto(); step3(); }
+      } else if (key === "a") toggleAuto();
+      else if (key === "p") place3("random");
+      else if (key === "b") place3("bad");
+      else if (key === "r") reset3();
+      else if ((key === "ArrowRight" || key === "ArrowLeft") && !onRange) { e.preventDefault(); setK3(M.k + (key === "ArrowRight" ? 1 : -1)); }
+    }
+  });
+
+  function frame(t) {
+    if (current === 1) {
+      var D = R.disp, F = R.fit;
+      if (D && (Math.abs(D.a - F.a) > 1e-3 || Math.abs(D.b - F.b) > 0.05)) {
+        D.a += (F.a - D.a) * 0.2; D.b += (F.b - D.b) * 0.2; R.dirty = true;
+      } else if (D) { D.a = F.a; D.b = F.b; }
+      if (R.dirty) { R.dirty = false; draw1(); }
+    } else if (current === 2) {
+      if (K.dirty) { K.dirty = false; draw2(); }
+      if (K.chartDirty) { K.chartDirty = false; draw2b(); }
+    } else {
+      if (M.anim) {
+        var a = Math.min(1, (t - M.anim.t0) / M.anim.dur), e = a < 0.5 ? 2 * a * a : 1 - Math.pow(-2 * a + 2, 2) / 2;
+        for (var j = 0; j < M.disp.length; j++) {
+          M.disp[j].x = M.anim.from[j].x + (M.cents[j].x - M.anim.from[j].x) * e;
+          M.disp[j].y = M.anim.from[j].y + (M.cents[j].y - M.anim.from[j].y) * e;
+        }
+        if (a >= 1) M.anim = null;
+        M.dirty = true;
+      }
+      if (M.dirty) { M.dirty = false; draw3(); }
+      if (M.chartDirty) { M.chartDirty = false; draw3b(); }
+    }
+    requestAnimationFrame(frame);
+  }
+  window.addEventListener("resize", fit);
+
+  /* ---------- démarrage ---------- */
+  new1();
+  new2();
+  new3(4);
+  fit();
+  showTab(1);
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

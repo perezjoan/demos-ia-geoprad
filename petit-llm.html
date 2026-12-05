@@ -1,0 +1,1117 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Un vrai petit LLM dans votre navigateur</title>
+<style>
+  :root {
+    --navy:#10394B; --orange:#E8680A; --orange-d:#B9530A; --muted:#5A6B73; --light:#EEF3F5;
+    --peach:#FDEFE3; --red:#C81E1E; --green:#2E8B3E; --line:#D3DCE0;
+  }
+  html, body { margin:0; height:100%; background:#fff; overflow:hidden; }
+  body { font-family:Calibri, "Segoe UI", sans-serif; color:var(--navy); line-height:1.25; }
+  * { box-sizing:border-box; }
+  button, input, select { font-family:inherit; }
+
+  /* Scène fixe 1280 x 720, mise à l'échelle de la fenêtre (rien ne défile) */
+  #stage {
+    position:absolute; left:0; top:0; width:1280px; height:720px; transform-origin:0 0;
+    display:grid; grid-template-rows:64px 62px 560px 34px; grid-template-columns:1280px;
+  }
+
+  /* ---------- en-tête et onglets ---------- */
+  header { display:flex; align-items:center; gap:14px; padding:0 18px; border-bottom:3px solid var(--light); min-width:0; }
+  .tabs { display:flex; gap:8px; }
+  .tab { display:flex; align-items:center; gap:10px; color:var(--navy); background:var(--light);
+         border:3px solid transparent; border-radius:10px; padding:5px 14px 5px 9px; cursor:pointer; font-size:22px; font-weight:bold;
+         transition:background .2s, border-color .2s, color .2s; }
+  .tab .n { flex:none; width:30px; height:30px; border-radius:50%; background:#fff; color:var(--navy); font-size:19px;
+            font-weight:bold; display:flex; align-items:center; justify-content:center; }
+  .tab:hover { border-color:var(--line); }
+  .tab.active { background:var(--navy); color:#fff; }
+  .tab.active .n { background:var(--orange); color:#fff; }
+  .htitle { margin-left:auto; color:var(--muted); font-size:18px; text-align:right; line-height:1.3; white-space:nowrap; }
+  .htitle a { color:var(--muted); }
+
+  /* ---------- barre du modèle ---------- */
+  .modelbar { display:flex; align-items:center; gap:12px; padding:0 18px; background:var(--light); min-width:0; }
+  .modelbar select { font-size:19px; color:var(--navy); border:2px solid var(--navy); border-radius:8px; padding:5px 8px; background:#fff; height:42px; }
+  .prog { flex:1; min-width:0; display:flex; flex-direction:column; gap:3px; line-height:1.1; }
+  .prog .note { font-size:15px; color:var(--muted); white-space:nowrap; line-height:1; }
+  .prog .track { height:10px; background:#fff; border:1px solid #C9D6DC; border-radius:6px; overflow:hidden; }
+  .prog .fill { display:block; height:100%; width:0; background:var(--orange); transition:width .2s; }
+  .prog .txt { font-size:18px; color:var(--navy); white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .prog .txt b { color:var(--orange-d); }
+  .prog.ok .fill { background:var(--green); }
+  .badge { flex:none; font-size:18px; font-weight:bold; border-radius:8px; padding:4px 10px; background:#fff; border:2px solid var(--line); white-space:nowrap; }
+  .badge.on { border-color:var(--green); color:var(--green); }
+  .badge small { font-weight:normal; color:var(--muted); font-size:17px; }
+
+  main { padding:10px 18px 8px; position:relative; min-height:0; }
+  .panel { display:none; height:100%; gap:22px; }
+  .panel.active { display:flex; }
+
+  footer { display:flex; justify-content:space-between; align-items:center; gap:16px; padding:0 18px;
+           color:var(--muted); font-size:18px; border-top:1px solid var(--light); white-space:nowrap; }
+  footer .honest { font-style:italic; overflow:hidden; text-overflow:ellipsis; }
+  kbd { font-family:inherit; border:1px solid var(--line); background:var(--light); border-radius:4px; padding:0 5px; color:var(--navy); }
+
+  /* ---------- éléments communs ---------- */
+  .lbl { color:var(--muted); font-size:18px; font-weight:bold; text-transform:uppercase; letter-spacing:.03em; }
+  .btn { font-size:19px; font-weight:bold; color:var(--navy); background:#fff; border:2px solid var(--navy);
+         border-radius:8px; padding:6px 14px; cursor:pointer; line-height:1.15; min-height:42px;
+         transition:background .15s, transform .1s; }
+  .btn:hover { background:var(--light); }
+  .btn:active { transform:translateY(1px); }
+  .btn.primary { background:var(--orange); border-color:var(--orange); color:#fff; }
+  .btn.primary:hover { background:var(--orange-d); border-color:var(--orange-d); }
+  .btn.sel { background:var(--navy); color:#fff; }
+  .btn:disabled { opacity:.38; cursor:default; transform:none; }
+  .btn:disabled:hover { background:#fff; }
+  .btn.primary:disabled:hover { background:var(--orange); border-color:var(--orange); }
+  .btn.chip { font-weight:normal; font-size:18px; min-height:36px; padding:4px 10px; text-align:left; border-width:2px; border-color:var(--line); }
+  .btn.chip:hover { border-color:var(--navy); }
+  .row { display:flex; gap:10px; align-items:center; }
+  .grow { flex:1; min-width:0; }
+  .ask { width:100%; font-size:22px; color:var(--navy); padding:6px 12px; border:3px solid var(--line); border-radius:10px; outline:none; height:48px; }
+  .ask:focus { border-color:var(--orange); }
+  .hint { color:var(--muted); font-size:18px; line-height:1.25; }
+  .ctrl { display:flex; flex-direction:column; }
+  .ctrl-row { display:flex; justify-content:space-between; align-items:baseline; }
+  .val { font-size:22px; font-weight:bold; color:var(--orange-d); }
+  .scale { display:flex; justify-content:space-between; color:var(--muted); font-size:18px; }
+
+  input[type=range] { -webkit-appearance:none; appearance:none; width:100%; height:30px; background:transparent; margin:0; cursor:pointer; }
+  input[type=range]:focus { outline:none; }
+  input[type=range]::-webkit-slider-runnable-track { height:8px; background:#fff; border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance:none; width:26px; height:26px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); margin-top:-10px; }
+  input[type=range]::-moz-range-track { height:8px; background:#fff; border:1px solid #C9D6DC; border-radius:4px; }
+  input[type=range]::-moz-range-thumb { width:20px; height:20px; border-radius:50%; background:var(--orange); border:3px solid #fff; box-shadow:0 0 0 1.5px var(--orange); }
+
+  .switch { display:flex; align-items:center; gap:9px; font-size:19px; font-weight:bold; cursor:pointer; user-select:none; white-space:nowrap; }
+  .switch input { position:absolute; opacity:0; width:0; height:0; }
+  .sw { width:46px; height:26px; background:#B9C4C9; border-radius:999px; position:relative; flex:none; transition:background .2s; }
+  .sw::after { content:""; position:absolute; top:3px; left:3px; width:20px; height:20px; background:#fff; border-radius:50%; transition:transform .2s; }
+  .switch input:checked + .sw { background:var(--orange); }
+  .switch input:checked + .sw::after { transform:translateX(20px); }
+  .switch input:focus-visible + .sw { outline:3px solid var(--navy); outline-offset:2px; }
+
+  /* ---------- réponse ---------- */
+  .answer { flex:1; min-height:0; overflow-y:auto; background:#fff; border:2px solid var(--line); border-radius:12px;
+            padding:10px 14px; font-size:24px; line-height:1.32; white-space:pre-wrap; overflow-wrap:anywhere; }
+  .answer .empty { color:var(--muted); font-size:20px; white-space:normal; }
+  .answer .last { background:var(--peach); color:var(--orange-d); border-radius:4px; box-shadow:0 0 0 2px var(--orange); }
+  .answer .endtag { display:inline-block; font-size:17px; font-weight:bold; color:#fff; background:var(--green); border-radius:6px; padding:0 8px; margin-left:6px; vertical-align:2px; white-space:nowrap; }
+  .answer .endtag.cut { background:var(--muted); }
+  .stats { font-size:19px; color:var(--muted); display:flex; gap:18px; white-space:nowrap; }
+  .stats b { color:var(--navy); }
+  .stats .speed b { color:var(--orange-d); }
+
+  /* ---------- barres de probabilité ---------- */
+  .barsbox { display:flex; flex-direction:column; gap:4px; min-height:0; }
+  .bars-head, .prow { display:grid; grid-template-columns:150px 1fr 74px; gap:10px; align-items:center; }
+  .bars-head { color:var(--muted); font-size:17px; font-weight:bold; text-transform:uppercase; letter-spacing:.03em; padding:0 6px; }
+  .bars-head span:last-child { text-align:right; }
+  .bars { display:flex; flex-direction:column; gap:3px; flex:1; min-height:0; }
+  .prow { flex:1 1 0; min-height:0; max-height:38px; padding:0 6px; border-radius:6px; transition:background .2s; }
+  .prow .tk { font-family:Consolas, "Courier New", monospace; font-size:20px; font-weight:bold; text-align:right; white-space:pre; overflow:hidden; text-overflow:ellipsis; }
+  .prow .tk .sp { color:var(--orange-d); }
+  .prow .tk .spec { font-family:Calibri, "Segoe UI", sans-serif; font-size:17px; color:var(--green); }
+  .prow .track { height:60%; max-height:24px; min-height:10px; background:var(--light); border-radius:4px; overflow:hidden; }
+  .prow .fill { display:block; height:100%; width:0; background:var(--navy); border-radius:4px; transition:width .25s; }
+  .prow .pct { font-size:19px; font-weight:bold; text-align:right; font-variant-numeric:tabular-nums; }
+  .prow.chosen { background:var(--peach); box-shadow:inset 0 0 0 3px var(--orange); }
+  .prow.chosen .fill { background:var(--orange); }
+  .prow.blank .track { background:transparent; }
+  .bars-foot { font-size:18px; color:var(--muted); min-height:44px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; line-height:1.2; }
+  .bars-foot small { font-size:16px; }
+  .bars-foot b { color:var(--orange-d); }
+
+  /* ---------- onglet 1 ---------- */
+  .t1-left { flex:1.25; min-width:0; display:flex; flex-direction:column; gap:9px; }
+  .t1-right { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; }
+  .presets { display:flex; flex-wrap:wrap; gap:7px; }
+  .stepbtn[hidden] { display:none; }
+
+  /* ---------- onglet 2 ---------- */
+  .t2-left { width:540px; flex:none; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .t2-right { flex:1; min-width:0; display:flex; flex-direction:column; gap:8px; min-height:0; }
+  .folders { display:flex; gap:8px; }
+  .folders .btn { flex:1; }
+  .presets2 { display:grid; grid-template-columns:1fr 1fr; gap:6px; }
+  .presets2 .btn.chip { font-size:17px; line-height:1.15; min-height:34px; }
+  .presets2 .btn.off { border-style:dashed; color:var(--red); }
+  .chunks { flex:1; min-height:0; display:flex; flex-direction:column; gap:6px; overflow:hidden; }
+  .chunk { border:2px solid var(--line); border-radius:10px; padding:5px 10px; background:#fff; display:flex; flex-direction:column; gap:2px; min-height:0; }
+  .chunk .ch { display:flex; gap:8px; align-items:baseline; }
+  .chunk .score { flex:none; font-weight:bold; color:#fff; background:var(--navy); border-radius:6px; padding:0 7px; font-size:18px; font-variant-numeric:tabular-nums; }
+  .chunk .ti { font-weight:bold; font-size:19px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .chunk .tx { font-size:17px; color:var(--muted); display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .chunk.low .score { background:var(--muted); }
+  .chunk.low { opacity:.75; }
+  .idx { font-size:18px; color:var(--muted); }
+  .idx .track { height:10px; background:var(--light); border-radius:5px; overflow:hidden; margin-top:3px; }
+  .idx .fill { display:block; height:100%; width:0; background:var(--green); transition:width .2s; }
+  .answer.small { font-size:22px; flex:1.2; }
+  .barsbox.small .prow { max-height:30px; }
+  .barsbox.small .prow .tk { font-size:18px; }
+  details.ctx { flex:none; }
+  details.ctx summary { cursor:pointer; font-size:19px; font-weight:bold; color:var(--navy); list-style:none; display:flex; gap:8px; align-items:center; }
+  details.ctx summary::before { content:"▸"; color:var(--orange); }
+  details.ctx[open] summary::before { content:"▾"; }
+  details.ctx summary .hint { font-weight:normal; }
+  .ctxbody { position:absolute; left:18px; right:18px; top:10px; bottom:40px; background:#fff; border:3px solid var(--navy);
+             border-radius:12px; box-shadow:0 10px 30px rgba(16,57,75,.25); display:flex; flex-direction:column; z-index:5; }
+  .ctxbody .ctxhead { display:flex; align-items:center; gap:12px; padding:8px 14px; border-bottom:2px solid var(--light); }
+  .ctxbody pre { flex:1; min-height:0; overflow:auto; margin:0; padding:10px 14px; font-family:Consolas, "Courier New", monospace;
+                 font-size:17px; line-height:1.35; white-space:pre-wrap; color:var(--navy); }
+  .ctxbody pre .sp { color:#fff; background:var(--green); border-radius:4px; padding:0 4px; }
+  .ctxbody pre .ex { background:var(--peach); }
+
+  /* ---------- surcouche de chargement ---------- */
+  .overlay { position:absolute; inset:0; background:rgba(255,255,255,.96); z-index:10; display:flex; flex-direction:column;
+             align-items:center; justify-content:center; gap:14px; padding:20px 80px; }
+  .overlay[hidden] { display:none; }
+  .overlay h2 { margin:0; font-size:30px; }
+  .overlay .hint { text-align:center; max-width:900px; }
+  .files { width:100%; max-width:980px; display:flex; flex-direction:column; gap:8px; }
+  .frow { display:grid; grid-template-columns:330px 1fr 230px; gap:14px; align-items:center; font-size:19px; }
+  .frow .fn { font-family:Consolas, "Courier New", monospace; font-size:17px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .frow .track { height:16px; background:var(--light); border-radius:8px; overflow:hidden; }
+  .frow .fill { display:block; height:100%; width:0; background:var(--orange); transition:width .2s; }
+  .frow.done .fill { background:var(--green); }
+  .frow .mb { text-align:right; font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .err { color:var(--red); background:#FBE3E3; border-radius:10px; padding:10px 16px; font-size:20px; font-weight:bold; max-width:980px; text-align:center; }
+  .err[hidden] { display:none; }
+  .err small { display:block; font-weight:normal; font-size:16px; color:var(--muted); margin-top:4px; font-family:Consolas, monospace; }
+  .overlay .row[hidden] { display:none; }
+</style>
+</head>
+<body>
+<div id="stage">
+<header>
+  <nav class="tabs" role="tablist">
+    <button class="tab active" data-tab="1" role="tab"><span class="n">1</span>Le petit modèle</button>
+    <button class="tab" data-tab="2" role="tab"><span class="n">2</span>Avec des documents (RAG)</button>
+  </nav>
+  <div class="htitle">Démo&nbsp;: un vrai petit LLM, dans votre navigateur<br><a href="index.html">← retour aux démos</a></div>
+</header>
+
+<div class="modelbar">
+  <select id="modelSel" aria-label="Modèle">
+    <option value="qwen">Qwen3.5 0,8B (recommandé)</option>
+    <option value="lfm">LFM2.5 350M (léger)</option>
+  </select>
+  <select id="engineSel" aria-label="Moteur de calcul" title="Moteur de calcul">
+    <option value="auto">Moteur&nbsp;: auto</option>
+    <option value="wasm">Moteur&nbsp;: processeur</option>
+  </select>
+  <button class="btn primary" id="loadBtn">Charger le modèle</button>
+  <div class="prog" id="prog">
+    <div class="txt" id="progTxt">Aucun modèle chargé.</div>
+    <div class="track"><span class="fill" id="progFill"></span></div>
+    <div class="note">Téléchargé une seule fois depuis Hugging&nbsp;Face, puis gardé dans le navigateur.</div>
+  </div>
+  <div class="badge" id="devBadge">Aucun modèle chargé</div>
+</div>
+
+<main>
+  <!-- ======================= ONGLET 1 ======================= -->
+  <section class="panel active" id="tab1">
+    <div class="t1-left">
+      <div>
+        <div class="lbl">Votre question</div>
+        <input id="q1" class="ask" type="text" maxlength="300" spellcheck="false" autocomplete="off"
+               value="Explique ce qu'est un token en deux phrases.">
+      </div>
+      <div class="presets" id="presets1"></div>
+      <div class="row">
+        <button class="btn primary" id="gen1">Générer</button>
+        <button class="btn" id="stop1" disabled>Stop</button>
+        <label class="switch"><input type="checkbox" id="stepMode"><span class="sw"></span>Pas à pas</label>
+        <button class="btn stepbtn" id="next1" hidden>Token suivant <kbd>Espace</kbd></button>
+      </div>
+      <div class="answer" id="ans1"><span class="empty">La réponse s’écrira ici, token par token. Le dernier token produit est surligné en orange.</span></div>
+      <div class="stats" id="stats1"></div>
+    </div>
+    <div class="t1-right">
+      <div class="lbl">Token suivant&nbsp;: les 10 candidats du modèle</div>
+      <div class="barsbox grow" id="bb1">
+        <div class="bars-head"><span style="text-align:right">Token</span><span id="bh1">Probabilité</span><span>%</span></div>
+        <div class="bars" id="bars1"></div>
+        <div class="bars-foot" id="bf1"></div>
+      </div>
+      <div class="ctrl">
+        <div class="ctrl-row"><span class="lbl">Température</span><span class="val" id="tval">0,7</span></div>
+        <input type="range" id="temp" min="0" max="1.5" step="0.05" value="0.7" aria-label="Température">
+        <div class="scale"><span>0 = toujours le plus probable</span><span>1,5 = très libre</span></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- ======================= ONGLET 2 ======================= -->
+  <section class="panel" id="tab2">
+    <div class="t2-left">
+      <div class="folders" id="folders"></div>
+      <div class="row">
+        <input id="q2" class="ask grow" type="text" maxlength="300" spellcheck="false" autocomplete="off" placeholder="Une question sur les documents…">
+        <button class="btn primary" id="gen2">Demander</button>
+      </div>
+      <div class="presets2" id="presets2"></div>
+      <div class="lbl" id="chunksLbl">Les 3 extraits les plus proches de la question</div>
+      <div class="chunks" id="chunks"><div class="hint">Choisissez un dossier puis posez une question&nbsp;: on cherche d’abord les passages qui ressemblent le plus à la question (similarité cosinus entre vecteurs), puis on les donne au modèle.</div></div>
+    </div>
+    <div class="t2-right">
+      <div class="row">
+        <div class="lbl grow">Réponse du modèle, à partir des extraits <span style="text-transform:none">(température 0)</span></div>
+        <button class="btn" id="stop2" disabled>Stop</button>
+      </div>
+      <div class="answer small" id="ans2"><span class="empty">La réponse s’écrira ici.</span></div>
+      <div class="stats" id="stats2"></div>
+      <div class="barsbox small grow" id="bb2">
+        <div class="bars-head"><span style="text-align:right">Token suivant</span><span id="bh2">Probabilité</span><span>%</span></div>
+        <div class="bars" id="bars2"></div>
+      </div>
+      <details class="ctx" id="ctx">
+        <summary>Ce qui entre dans la fenêtre de contexte <span class="hint" id="ctxInfo"></span></summary>
+        <div class="ctxbody">
+          <div class="ctxhead"><span class="lbl grow">Texte exact envoyé au modèle (balises spéciales en vert, extraits sur fond pêche)</span>
+            <button class="btn" id="ctxClose">Fermer</button></div>
+          <pre id="ctxPre">Rien pour l’instant&nbsp;: posez une question.</pre>
+        </div>
+      </details>
+    </div>
+  </section>
+
+  <!-- ======================= CHARGEMENT ======================= -->
+  <div class="overlay" id="overlay">
+    <h2 id="ovTitle">Un vrai modèle de langage, sur votre machine</h2>
+    <div class="hint" id="ovHint">Choisissez un modèle puis «&nbsp;Charger le modèle&nbsp;». Les poids sont téléchargés une seule fois depuis Hugging&nbsp;Face, puis gardés dans le navigateur&nbsp;: tout le calcul se fait ici, sur cette machine, sans serveur.</div>
+    <div class="files" id="files"></div>
+    <div class="err" id="err" hidden></div>
+    <div class="row" id="ovBtns" hidden>
+      <button class="btn primary" id="tryLight">Essayer le modèle léger (LFM2.5 350M)</button>
+      <button class="btn" id="tryCpu">Réessayer sur le processeur</button>
+    </div>
+  </div>
+</main>
+
+<footer>
+  <span class="honest" id="honest">Calcul 100&nbsp;% local (WebGPU ou WASM)&nbsp;: aucune question n’est envoyée à un serveur.</span>
+  <span id="keys"><kbd>1</kbd> <kbd>2</kbd> onglets · <kbd>Entrée</kbd> générer · <kbd>Espace</kbd> token suivant (pas à pas) · <kbd>Échap</kbd> stop</span>
+</footer>
+</div>
+
+<script>
+// Active l'isolation cross-origin via coi-sw.js (threads WASM). Un seul rechargement, la première fois.
+(function () {
+  if (window.crossOriginIsolated || !window.isSecureContext || !("serviceWorker" in navigator)) return;
+  if (sessionStorage.getItem("coi-essai")) return;            // déjà essayé : on n'insiste pas
+  navigator.serviceWorker.register("coi-sw.js", { scope: "./petit-llm.html" }).then(function () {
+    return navigator.serviceWorker.ready;
+  }).then(function () {
+    sessionStorage.setItem("coi-essai", "1");
+    location.reload();
+  }).catch(function (e) { console.warn("Service worker indisponible", e); });
+})();
+</script>
+<script type="module">
+import {
+  AutoTokenizer, AutoModelForCausalLM, AutoModel, AutoConfig, LogitsProcessor, InterruptableStoppingCriteria, pipeline, env,
+} from "https://cdn.jsdelivr.net/npm/@huggingface/transformers@4.3.2";
+
+/* =====================================================================
+   RÉGLAGES
+   ===================================================================== */
+// Dossier des documents du RAG (index.json + sous-dossiers).
+// En local : "./rag/". Plus tard, ce sera une URL brute GitHub, par exemple
+// "https://raw.githubusercontent.com/<compte>/<dépôt>/main/demos/rag/" (garder le « / » final).
+const RAG_BASE = "./rag/";
+
+const MODELS = {
+  // presence / repetition / topK : réglages de tirage recommandés sur les fiches des modèles
+  qwen: { id: "onnx-community/Qwen3.5-0.8B-Text-ONNX", label: "Qwen3.5 0,8B", extraEos: ["<|im_end|>", "<|endoftext|>"],
+          presence: 1.5, topK: 20, tuning: "pénalité de présence 1,5, tirage parmi les 20 meilleurs" },
+  lfm:  { id: "onnx-community/LFM2.5-350M-ONNX",       label: "LFM2.5 350M",  extraEos: ["<|im_end|>"],
+          repetition: 1.05, topK: 50, tuning: "pénalité de répétition 1,05, tirage parmi les 50 meilleurs" },
+};
+const EMBEDDERS = {
+  gemma: { id: "onnx-community/embeddinggemma-2-ONNX", label: "EmbeddingGemma 2",
+           q: (t) => "task: question answering | query: " + t, d: (title, t) => "title: " + (title || "none") + " | text: " + t },
+  e5:    { id: "Xenova/multilingual-e5-small", label: "multilingual-e5-small",
+           q: (t) => "query: " + t, d: (title, t) => "passage: " + title + ". " + t },
+};
+const SYSTEM_1 = "Tu es un assistant pédagogique. Réponds toujours en français, brièvement (trois phrases au plus).";
+const SYSTEM_2 = "Réponds uniquement à partir des extraits fournis ; si la réponse n'y est pas, dis que tu ne sais pas. Réponds en français, brièvement.";
+const PRESETS_1 = [
+  "Explique ce qu'est un token en deux phrases.",
+  "Quelle est la population de Nice ?",
+  "Écris un haïku sur le tramway de Nice.",
+];
+const PRESETS_2 = {
+  "urban-geo-analytics": [
+    "Qui a fondé Urban Geo Analytics ?",
+    "À quoi sert l'outil SAGAI ?",
+    "Pour quel client UGA travaille-t-elle en Inde ?",
+  ],
+  "geoprad": [
+    "Que signifie le sigle GEOPRAD ?",
+    "Combien de temps dure le stage en M2 ?",
+    "Quelle est l'adresse du campus ?",
+  ],
+};
+const OFF_TOPIC = "Quelle est la capitale de l'Australie ?";
+const RAG_RULE = "Consigne : réponds seulement avec les informations des extraits ci-dessus. Si elles ne permettent pas de répondre, réponds exactement : « Je ne sais pas : ce n'est pas dans les documents. »";
+
+/* Sur le processeur (WASM), onnxruntime-web 1.31 ne sait pas exécuter l'opérateur
+   com.microsoft « GatherBlockQuantized » (table des embeddings en 4 bits) utilisé par les
+   exports q4 de ces modèles : « Could not find an implementation for GatherBlockQuantized(1) ».
+   Les fichiers de modeles-wasm/ sont les MÊMES graphes (0,5 Mo, sans les poids) où ce seul nœud
+   est remplacé par des opérateurs ONNX standard (Gather, Floor, Sub, Mul, Reshape…).
+   Les poids (model_q4.onnx_data) viennent toujours de Hugging Face, inchangés. */
+const WASM_GRAPHS = {
+  "onnx-community/Qwen3.5-0.8B-Text-ONNX": "./modeles-wasm/Qwen3.5-0.8B-Text_model_q4.onnx",
+  "onnx-community/LFM2.5-350M-ONNX": "./modeles-wasm/LFM2.5-350M_model_q4.onnx",
+  "onnx-community/embeddinggemma-2-ONNX": "./modeles-wasm/embeddinggemma-2_model_q4.onnx",
+};
+const WASM_PATCH = { on: false };
+
+/* =====================================================================
+   CACHE DES POIDS DANS LE NAVIGATEUR
+   Le Cache Storage de Chromium refuse parfois les très gros fichiers (> 150-300 Mo,
+   « Unexpected internal error ») : le modèle serait alors re-téléchargé à chaque visite.
+   On range donc les fichiers dans l'OPFS (système de fichiers privé du navigateur),
+   avec repli sur le Cache Storage si l'OPFS n'existe pas.
+   ===================================================================== */
+const HAS_OPFS = !!(navigator.storage && navigator.storage.getDirectory);
+const OPFSCache = {
+  _d: null,
+  async dir() {
+    if (!this._d) this._d = (await navigator.storage.getDirectory()).getDirectoryHandle("modeles-hugging-face", { create: true });
+    return this._d;
+  },
+  name(key) {
+    const u = typeof key === "string" ? key : key.url;
+    return u.replace(/^https?:\/\//, "").replace(/[^A-Za-z0-9._-]+/g, "_").slice(-200);
+  },
+  async match(key) {
+    const u = typeof key === "string" ? key : key.url;
+    if (WASM_PATCH.on) {                        // sur le processeur : graphe corrigé (voir WASM_GRAPHS)
+      for (const repo in WASM_GRAPHS)
+        if (u.endsWith(repo + "/resolve/main/onnx/model_q4.onnx")) {
+          const r = await fetch(WASM_GRAPHS[repo]);
+          if (r.ok) return r;
+        }
+    }
+    if (HAS_OPFS) try {
+      const f = await (await (await this.dir()).getFileHandle(this.name(key))).getFile();
+      if (f.size > 0) return new Response(f, { headers: { "content-length": String(f.size) } });
+    } catch (e) { /* pas dans l'OPFS */ }
+    try { return (await (await caches.open("transformers-cache")).match(key)) || undefined; } catch (e) { return undefined; }
+  },
+  async put(key, response, progress) {
+    if (!HAS_OPFS) {
+      try { await (await caches.open("transformers-cache")).put(key, response); } catch (e) { console.warn("Cache impossible", e); }
+      return;
+    }
+    const d = await this.dir(), n = this.name(key);
+    try {
+      const w = await (await d.getFileHandle(n, { create: true })).createWritable();
+      let body = response.body;
+      if (progress) {
+        const total = Number(response.headers.get("content-length")) || 0; let loaded = 0;
+        body = body.pipeThrough(new TransformStream({ transform(c, ctl) {
+          loaded += c.byteLength; progress({ progress: total ? (loaded / total) * 100 : 0, loaded, total }); ctl.enqueue(c);
+        } }));
+      }
+      await body.pipeTo(w);
+    } catch (e) {
+      console.warn("Impossible de garder " + n + " dans le navigateur", e);
+      try { await d.removeEntry(n); } catch (e2) {}
+    }
+  },
+};
+env.useCustomCache = true; env.customCache = OPFSCache;
+
+/* =====================================================================
+   OUTILS
+   ===================================================================== */
+const $ = (id) => document.getElementById(id);
+const esc = (s) => s.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const nb = " ";
+const fr = (x, d = 1) => x.toLocaleString("fr-FR", { minimumFractionDigits: d, maximumFractionDigits: d });
+const mb = (b) => (b < 1e6 ? fr(b / 1e3, 0) + nb + "Ko" : fr(b / 1e6, b < 1e7 ? 1 : 0) + nb + "Mo");
+// rend la main au navigateur (MessageChannel : pas ralenti quand l'onglet est en arrière-plan, contrairement à setTimeout)
+const sleep0 = () => new Promise((r) => { const ch = new MessageChannel(); ch.port1.onmessage = () => r(); ch.port2.postMessage(0); });
+
+// Threads WASM : possibles seulement si la page est « crossOriginIsolated » (voir coi-sw.js)
+const WASM_THREADS = self.crossOriginIsolated ? Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2))) : 1;
+if (env.backends.onnx && env.backends.onnx.wasm) env.backends.onnx.wasm.numThreads = WASM_THREADS;
+
+/* ---------- mise à l'échelle de la scène ---------- */
+const stage = $("stage");
+function fit() {
+  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  stage.style.transform = "scale(" + s + ")";
+  stage.style.left = Math.max(0, (window.innerWidth - 1280 * s) / 2) + "px";
+  stage.style.top = Math.max(0, (window.innerHeight - 720 * s) / 2) + "px";
+}
+window.addEventListener("resize", fit); fit();
+
+/* ---------- onglets ---------- */
+let current = 1;
+function showTab(n) {
+  current = n;
+  document.querySelectorAll(".tab").forEach((b) => b.classList.toggle("active", +b.dataset.tab === n));
+  document.querySelectorAll(".panel").forEach((p) => p.classList.toggle("active", p.id === "tab" + n));
+  if (n === 2 && S.model) ensureIndex().catch(showRagError);
+}
+document.querySelectorAll(".tab").forEach((b) => b.addEventListener("click", () => showTab(+b.dataset.tab)));
+
+/* =====================================================================
+   ÉTAT
+   ===================================================================== */
+const S = {
+  key: null, model: null, tokenizer: null, device: null, dtype: null, eos: [],
+  busy: false, loading: false,
+  emb: null, embKey: null, embTok: null, embDevice: null,
+  folders: null, folder: null, index: {},   // index[folderId] = { chunks, vecs }
+};
+
+/* =====================================================================
+   CHARGEMENT DU MODÈLE
+   ===================================================================== */
+async function pickBackend(forceCpu) {
+  if (!forceCpu && navigator.gpu) {
+    try {
+      const adapter = await navigator.gpu.requestAdapter();
+      if (adapter) return { device: "webgpu", dtype: adapter.features.has("shader-f16") ? "q4f16" : "q4" };
+    } catch (e) { /* pas de WebGPU utilisable */ }
+  }
+  return { device: "wasm", dtype: "q4" };
+}
+
+// Progression par fichier, affichée dans la surcouche et dans la barre du haut
+const files = {};
+function resetFiles(title, hint) {
+  for (const k in files) delete files[k];
+  $("files").innerHTML = "";
+  $("ovTitle").textContent = title;
+  $("ovHint").innerHTML = hint;
+  $("err").hidden = true; $("ovBtns").hidden = true;
+  $("overlay").hidden = false;
+}
+function progressCb(e) {
+  if (!e.file) return;
+  let f = files[e.file];
+  if (!f) {
+    const row = document.createElement("div");
+    row.className = "frow";
+    row.innerHTML = '<span class="fn"></span><span class="track"><span class="fill"></span></span><span class="mb"></span>';
+    row.querySelector(".fn").textContent = e.file;
+    $("files").appendChild(row);
+    f = files[e.file] = { row, loaded: 0, total: 0, done: false };
+  }
+  if (e.status === "progress") { f.loaded = e.loaded || 0; f.total = e.total || f.total; }
+  if (e.status === "done") { f.done = true; if (f.total) f.loaded = f.total; }
+  const pct = f.total ? Math.min(100, (f.loaded / f.total) * 100) : f.done ? 100 : 0;
+  f.row.querySelector(".fill").style.width = pct + "%";
+  f.row.querySelector(".mb").textContent = f.total ? mb(f.loaded) + " / " + mb(f.total) : f.done ? "prêt" : "…";
+  f.row.classList.toggle("done", f.done);
+  // total
+  let L = 0, T = 0;
+  for (const k in files) { L += files[k].loaded; T += files[k].total; }
+  const P = T ? (L / T) * 100 : 0;
+  $("progFill").style.width = P + "%";
+  const big = Object.entries(files).filter(([, v]) => v.total > 2e6 && !v.done).map(([k]) => k)[0];
+  $("progTxt").innerHTML = "Téléchargement&nbsp;: <b>" + mb(L) + " / " + mb(T) + "</b> (" + fr(P, 0) + nb + "%)" +
+    (big ? " · " + esc(big) : "");
+}
+
+function friendlyError(err) {
+  const m = String(err && (err.message || err)) + "";
+  if (/memory|bad_alloc|allocation|OOM|out of memory|Aborted\(\)|RangeError/i.test(m))
+    return "Pas assez de mémoire sur cette machine pour ce modèle.";
+  if (/fetch|network|Failed to load|ERR_|offline|NetworkError|Load failed|404|connect/i.test(m))
+    return "Impossible de télécharger le modèle (pas de réseau, ou Hugging Face injoignable).";
+  if (/webgpu|GPUDevice|adapter|device lost/i.test(m))
+    return "La carte graphique n’a pas pu faire tourner le modèle.";
+  return "Le modèle n’a pas pu être chargé.";
+}
+
+async function disposeModel() {
+  if (S.model) { try { await S.model.dispose(); } catch (e) {} }
+  S.model = null; S.tokenizer = null;
+}
+
+async function loadModel(key, forceCpu) {
+  if (S.loading || S.busy) return;
+  S.loading = true; setBusyUI();
+  const M = MODELS[key];
+  const be = await pickBackend(forceCpu || $("engineSel").value === "wasm");
+  await disposeModel();
+  $("devBadge").className = "badge"; $("devBadge").textContent = "Chargement…";
+  $("prog").classList.remove("ok");
+  resetFiles("Chargement de " + M.label,
+    "Téléchargé une seule fois depuis Hugging&nbsp;Face, puis gardé dans le navigateur. Au deuxième chargement, cela prend quelques secondes.");
+  const t0 = performance.now();
+  try {
+    S.tokenizer = await AutoTokenizer.from_pretrained(M.id, { progress_callback: progressCb });
+    WASM_PATCH.on = be.device === "wasm";
+    try {
+      S.model = await AutoModelForCausalLM.from_pretrained(M.id, { device: be.device, dtype: be.dtype, progress_callback: progressCb });
+    } catch (e) {
+      if (be.device !== "webgpu") throw e;
+      console.warn("WebGPU a échoué, repli sur le processeur", e);
+      $("ovHint").innerHTML = "La carte graphique n’a pas accepté le modèle&nbsp;: on passe au processeur (WASM).";
+      be.device = "wasm"; be.dtype = "q4"; WASM_PATCH.on = true;
+      S.model = await AutoModelForCausalLM.from_pretrained(M.id, { device: be.device, dtype: be.dtype, progress_callback: progressCb });
+    }
+    S.key = key; S.device = be.device; S.dtype = be.dtype;
+    S.eos = collectEos(M);
+    // Échauffement (compilation des shaders / premier passage)
+    $("ovTitle").textContent = "Préparation du modèle…";
+    $("ovHint").innerHTML = "Premier passage à vide pour préparer les calculs.";
+    await warmup();
+    const secs = (performance.now() - t0) / 1000;
+    $("overlay").hidden = true;
+    $("prog").classList.add("ok"); $("progFill").style.width = "100%";
+    let T = 0; for (const k in files) T += files[k].total;
+    S.readyHTML = $("progTxt").innerHTML = "<b>" + M.label + "</b> prêt · " + mb(T) + " · " + fr(secs, 0) + nb + "s";
+    $("devBadge").className = "badge on";
+    $("devBadge").innerHTML = (S.device === "webgpu" ? "Carte graphique (WebGPU)" : "Processeur (WASM)") + " <small>· " + S.dtype +
+      (S.device === "wasm" ? " · " + WASM_THREADS + " cœur" + (WASM_THREADS > 1 ? "s" : "") : "") + "</small>";
+    if (current === 2) ensureIndex().catch(showRagError);
+  } catch (err) {
+    console.error(err);
+    await disposeModel();
+    $("devBadge").className = "badge"; $("devBadge").textContent = "Aucun modèle chargé";
+    $("progTxt").innerHTML = "Échec du chargement.";
+    $("err").hidden = false;
+    $("err").innerHTML = esc(friendlyError(err)) + "<small>" + esc(String(err && (err.message || err)).slice(0, 220)) + "</small>";
+    $("ovBtns").hidden = false;
+    $("tryLight").hidden = key === "lfm";
+    $("tryCpu").hidden = be.device === "wasm" && !!forceCpu;
+  } finally {
+    S.loading = false; setBusyUI();
+  }
+}
+
+function collectEos(M) {
+  const ids = new Set();
+  const add = (x) => { if (x == null) return; (Array.isArray(x) ? x : [x]).forEach((v) => v != null && ids.add(Number(v))); };
+  add(S.model.generation_config && S.model.generation_config.eos_token_id);
+  add(S.model.config && S.model.config.eos_token_id);
+  add(S.tokenizer.eos_token_id);
+  for (const t of M.extraEos) {
+    const id = S.tokenizer.convert_tokens_to_ids([t])[0];
+    if (id != null && id !== S.tokenizer.unk_token_id) add(id);   // <|im_end|> = 248046 pour Qwen3.5
+  }
+  return [...ids];
+}
+
+async function warmup() {
+  const inputs = S.tokenizer.apply_chat_template([{ role: "system", content: SYSTEM_1 }, { role: "user", content: PRESETS_1[0] }],
+    { add_generation_prompt: true, return_dict: true, enable_thinking: false });
+  await S.model.generate({ ...inputs, max_new_tokens: 1, do_sample: false, repetition_penalty: 1.0 });
+}
+
+$("loadBtn").addEventListener("click", () => loadModel($("modelSel").value));
+$("tryLight").addEventListener("click", () => { $("modelSel").value = "lfm"; loadModel("lfm"); });
+$("tryCpu").addEventListener("click", () => { $("engineSel").value = "wasm"; loadModel($("modelSel").value, true); });
+
+/* =====================================================================
+   GÉNÉRATION AVEC LES VRAIES PROBABILITÉS
+   Un LogitsProcessor reçoit les logits bruts à chaque pas : on calcule
+   softmax(logits / T), on garde le top 10 pour les barres, on tire le token
+   nous-mêmes, puis on masque tous les autres pour que l'échantillonneur
+   glouton de la bibliothèque prenne exactement ce token.
+   ===================================================================== */
+function topN(p, n) {
+  const idx = new Int32Array(n).fill(-1), val = new Float32Array(n).fill(-1);
+  for (let i = 0; i < p.length; i++) {
+    const v = p[i];
+    if (v <= val[n - 1]) continue;
+    let j = n - 1;
+    while (j > 0 && val[j - 1] < v) { val[j] = val[j - 1]; idx[j] = idx[j - 1]; j--; }
+    val[j] = v; idx[j] = i;
+  }
+  return Array.from(idx).filter((i) => i >= 0);
+}
+function softmaxT(z, T) {
+  let m = -Infinity; for (let i = 0; i < z.length; i++) if (z[i] > m) m = z[i];
+  const p = new Float32Array(z.length), t = T > 0 ? T : 1;
+  let s = 0; for (let i = 0; i < z.length; i++) { const e = Math.exp((z[i] - m) / t); p[i] = e; s += e; }
+  for (let i = 0; i < z.length; i++) p[i] /= s;
+  return p;
+}
+
+class ProbeSampler extends LogitsProcessor {
+  constructor(run) { super(); this.run = run; }
+  _call(input_ids, logits) {
+    const run = this.run, z = logits.data;
+    let chosen;
+    if (run.aborted) {
+      chosen = S.eos[0];                          // arrêt demandé : on force la fin du message
+    } else {
+      const T = viewT(run.view), M = MODELS[S.key];
+      // Réglages recommandés par les auteurs du modèle : pénalité sur les tokens déjà écrits dans la réponse
+      const w = Float32Array.from(z);
+      for (const id of new Set(run.ids)) {
+        if (M.presence) w[id] -= M.presence;
+        if (M.repetition) w[id] = w[id] > 0 ? w[id] / M.repetition : w[id] * M.repetition;
+      }
+      const p = softmaxT(w, T);
+      if (T <= 0) chosen = topN(p, 1)[0];
+      else {                                      // tirage au sort parmi les k meilleurs (top-k)
+        const best = topN(p, M.topK || 50);
+        let s = 0; for (const id of best) s += p[id];
+        const r = Math.random() * s; let acc = 0; chosen = best[best.length - 1];
+        for (const id of best) { acc += p[id]; if (acc >= r) { chosen = id; break; } }
+      }
+      run.onStep({ raw: w, p, T, chosen });
+    }
+    z.fill(-Infinity); z[chosen] = 0;
+    return logits;
+  }
+}
+
+function temperature() { return Number($("temp").value); }
+const viewT = (view) => (view.T != null ? view.T : temperature());   // l'onglet RAG travaille à T = 0
+
+// decode() refuse une liste vide
+const dec = (ids, skip = false) => (ids.length ? S.tokenizer.decode(ids, { skip_special_tokens: skip }) : "");
+
+// texte visible d'un token : espace -> « · », retour à la ligne -> « ↵ »
+function tokenHTML(id, prevIds) {
+  if (S.eos.includes(id)) return '<span class="spec">[fin du message]</span>';
+  const ctx = prevIds.slice(-3);
+  // on décode avec les 3 tokens précédents, pour recoller un accent coupé en deux octets
+  const base = dec(ctx).replace(/�+$/, "");
+  let t = dec(ctx.concat([id]));
+  t = t.startsWith(base) ? t.slice(base.length) : dec([id]);
+  if (t === "") t = dec([id]);
+  if (/^<\|.*\|>$/.test(t)) return '<span class="spec">' + esc(t) + "</span>";
+  return esc(t).replace(/ /g, "\u0001·\u0002").replace(/\n/g, "\u0001↵\u0002").replace(/\t/g, "\u0001⇥\u0002")
+    .replace(/\u0001/g, '<span class="sp">').replace(/\u0002/g, "</span>")
+    .replace(/�/g, '<span class="spec">(octet)</span>');
+}
+
+function drawBars(view, step) {
+  const T = viewT(view), n = view.n;
+  if (step.T !== T) { step.p = softmaxT(step.raw, T); step.T = T; }   // la température a bougé : on recalcule
+  const p = step.p;
+  const top = topN(p, n);
+  const inTop = top.includes(step.chosen);
+  const rows = top.slice(0, inTop ? n : n - 1);
+  if (!inTop) rows.push(step.chosen);               // le token tiré, même hors du top 10
+  const max = Math.max(p[top[0]], 1e-9);
+  view.bars.innerHTML = rows.map((id) =>
+    '<div class="prow' + (id === step.chosen ? " chosen" : "") + '"><span class="tk">' + tokenHTML(id, step.prev) +
+    '</span><span class="track"><span class="fill" style="width:' + ((p[id] / max) * 100).toFixed(1) + '%"></span></span>' +
+    '<span class="pct">' + (p[id] >= 0.995 ? fr(p[id] * 100, 0) : fr(p[id] * 100, p[id] < 0.1 ? 2 : 1)) + nb + "%</span></div>").join("");
+  if (view.head) view.head.textContent = T <= 0 ? "Probabilité (T = 1) · on prend toujours la première" : "Probabilité de tirage (T = " + fr(T, 2).replace(/0$/, "") + ")";
+  if (view.foot) {
+    let rest = 0; for (const id of top) rest += p[id];
+    view.foot.innerHTML = "Ces " + n + " candidats couvrent <b>" + fr(rest * 100, 0) + nb + "%</b> des " +
+      p.length.toLocaleString("fr-FR") + " tokens du vocabulaire.<br><small>Réglages de la fiche du modèle&nbsp;: " +
+      esc(MODELS[S.key].tuning) + ".</small>";
+  }
+}
+function clearBars(view) {
+  view.lastStep = null;
+  view.bars.innerHTML = Array.from({ length: view.n }, () =>
+    '<div class="prow blank"><span class="tk"></span><span class="track"></span><span class="pct"></span></div>').join("");
+  if (view.foot) view.foot.textContent = "";
+}
+
+let RUN = null;   // génération en cours
+
+async function generate(view, messages, opts = {}) {
+  if (!S.model || S.busy) return;
+  const run = RUN = {
+    view, aborted: false, ids: [], last: null, steps: 0, t0: performance.now(), tFirst: null, stepMode: !!opts.stepMode,
+    waiting: null, endReason: null,
+  };
+  S.busy = true; setBusyUI();
+  view.ans.innerHTML = ""; view.stats.innerHTML = "<span>Lecture de la question…</span>";
+  clearBars(view);
+
+  run.onStep = ({ raw, p, T, chosen }) => {
+    const tj = performance.now();
+    run.steps++;
+    if (run.stepMode) run.usedStep = true;       // vitesse sans objet si on a avancé pas à pas
+    if (run.tFirst == null) run.tFirst = performance.now();
+    const prev = run.ids.slice();
+    run.ids.push(chosen);
+    run.lastStep = view.lastStep = { raw, p, T, chosen, prev };
+    drawBars(view, run.lastStep);
+    renderAnswer(run);
+    renderStats(run);
+    run.jsMs = (run.jsMs || 0) + performance.now() - tj;
+  };
+
+  // Pas à pas : on retient chaque passage du modèle (sauf le premier) jusqu'au clic suivant
+  const model = S.model;
+  const origForward = model.forward;
+  let nForward = 0;
+  model.forward = async function (inputs) {
+    if (nForward++ > 0) {
+      if (run.stepMode && !run.aborted) {
+        await new Promise((res) => { run.waiting = res; updateStepUI(); });
+        run.waiting = null; updateStepUI();
+      } else await sleep0();                      // laisse le navigateur afficher le token
+    }
+    return origForward.call(this, inputs);
+  };
+
+  const stopper = new InterruptableStoppingCriteria();
+  run.stopper = stopper;
+  try {
+    const inputs = S.tokenizer.apply_chat_template(messages, { add_generation_prompt: true, return_dict: true, enable_thinking: false });
+    run.promptTokens = inputs.input_ids.dims.at(-1);
+    await sleep0();
+    await model.generate({
+      ...inputs,
+      max_new_tokens: opts.maxNew || 200,
+      do_sample: false,
+      repetition_penalty: 1.0,
+      top_k: 0,
+      eos_token_id: S.eos,
+      logits_processor: [new ProbeSampler(run)],
+      stopping_criteria: [stopper],
+    });
+    const lastId = run.ids[run.ids.length - 1];
+    run.endReason = run.aborted ? "stop" : S.eos.includes(lastId) ? "eos" : "max";
+  } catch (err) {
+    console.error(err);
+    run.endReason = "error";
+    view.ans.insertAdjacentHTML("beforeend", '<div class="err">' + esc(friendlyError(err).replace("chargé", "utilisé")) +
+      "<small>" + esc(String(err.message || err).slice(0, 200)) + "</small></div>");
+  } finally {
+    model.forward = origForward;
+    window.__demo.lastRun = run;
+    RUN = null; S.busy = false;
+    renderAnswer(run, true); renderStats(run, true);
+    setBusyUI(); updateStepUI();
+  }
+}
+
+function renderAnswer(run, final) {
+  const ids = run.ids.filter((id) => !S.eos.includes(id));
+  let before = dec(ids.slice(0, -1), true);
+  let all = dec(ids, true);
+  before = before.replace(/�+$/, ""); all = all.replace(/�+$/, "");
+  let lastTxt = all.startsWith(before) ? all.slice(before.length) : "";
+  if (!all.startsWith(before)) before = all;
+  let html = esc(before) + (lastTxt && !final ? '<span class="last">' + esc(lastTxt) + "</span>" : esc(lastTxt));
+  if (final) {
+    if (run.endReason === "eos") html += '<span class="endtag">fin</span>';
+    else if (run.endReason === "max") html += '<span class="endtag cut">limite de longueur atteinte</span>';
+    else if (run.endReason === "stop") html += '<span class="endtag cut">arrêté</span>';
+  }
+  const errBox = run.view.ans.querySelector(".err");
+  run.view.ans.innerHTML = html;
+  if (errBox) run.view.ans.appendChild(errBox);
+  run.view.ans.scrollTop = run.view.ans.scrollHeight;
+}
+
+function renderStats(run, final) {
+  const n = run.ids.filter((id) => !S.eos.includes(id)).length;
+  const parts = ["<span><b>" + n + "</b> token" + (n > 1 ? "s" : "") + " générés</span>"];
+  if (run.tFirst != null) parts.push("<span>1er token après <b>" + fr((run.tFirst - run.t0) / 1000) + nb + "s</b></span>");
+  if (!run.usedStep && run.steps > 1) {
+    const dt = (performance.now() - run.tFirst) / 1000;
+    run.tps = (run.steps - 1) / dt;
+    parts.push('<span class="speed"><b>' + fr(run.tps) + nb + "tokens/s</b></span>");
+  }
+  if (run.promptTokens) parts.push("<span>question&nbsp;: " + run.promptTokens + " tokens</span>");
+  run.view.stats.innerHTML = parts.join("");
+}
+
+/* ---------- état des boutons ---------- */
+function setBusyUI() {
+  const ready = !!S.model && !S.loading;
+  $("gen1").disabled = !ready || S.busy;
+  $("gen2").disabled = !ready || S.busy || !S.index[S.folder];
+  $("stop1").disabled = !(S.busy && RUN && RUN.view === V1);
+  $("stop2").disabled = !(S.busy && RUN && RUN.view === V2);
+  $("loadBtn").disabled = S.loading || S.busy;
+  $("modelSel").disabled = S.loading || S.busy;
+  $("engineSel").disabled = S.loading || S.busy;
+  document.querySelectorAll("#presets2 .btn").forEach((b) => (b.disabled = !ready || S.busy || !S.index[S.folder]));
+  document.querySelectorAll("#folders .btn").forEach((b) => (b.disabled = S.busy || S.indexing));
+}
+function updateStepUI() {
+  const on = $("stepMode").checked;
+  $("next1").hidden = !on;
+  $("next1").disabled = !(S.model && !S.loading && (!S.busy || (RUN && RUN.waiting && RUN.view === V1)));
+}
+
+/* =====================================================================
+   ONGLET 1
+   ===================================================================== */
+const V1 = { ans: $("ans1"), bars: $("bars1"), stats: $("stats1"), head: $("bh1"), foot: $("bf1"), n: 10 };
+PRESETS_1.forEach((q) => {
+  const b = document.createElement("button");
+  b.className = "btn chip"; b.textContent = q.replace(/ ([?!:;])/g, nb + "$1");
+  b.addEventListener("click", () => { $("q1").value = q; start1(); });
+  $("presets1").appendChild(b);
+});
+function start1() {
+  const q = $("q1").value.trim();
+  if (!q || !S.model || S.busy) return;
+  generate(V1, [{ role: "system", content: SYSTEM_1 }, { role: "user", content: q }], { maxNew: 200, stepMode: $("stepMode").checked });
+}
+function nextToken() {
+  if (RUN && RUN.waiting) RUN.waiting();
+  else if (!S.busy && S.model) { $("stepMode").checked = true; updateStepUI(); start1(); }
+}
+function stopRun() {
+  if (!RUN) return;
+  RUN.aborted = true; RUN.stopper.interrupt();
+  if (RUN.waiting) RUN.waiting();
+}
+$("gen1").addEventListener("click", start1);
+$("stop1").addEventListener("click", stopRun);
+$("next1").addEventListener("click", nextToken);
+$("stepMode").addEventListener("change", () => {
+  if (RUN) { RUN.stepMode = $("stepMode").checked; if (!RUN.stepMode && RUN.waiting) RUN.waiting(); }
+  updateStepUI(); $("stepMode").blur();
+});
+$("q1").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start1(); } });
+$("temp").addEventListener("input", () => {
+  const T = temperature();
+  $("tval").textContent = fr(T, 2).replace(/0$/, "");
+  // on garde le dernier pas de chaque vue pour redessiner les barres quand la température bouge
+  for (const v of [V1, V2]) if (v.lastStep) drawBars(v, v.lastStep);
+});
+
+/* =====================================================================
+   ONGLET 2 : RAG
+   ===================================================================== */
+const V2 = { ans: $("ans2"), bars: $("bars2"), stats: $("stats2"), head: $("bh2"), foot: null, n: 5, T: 0 };
+
+async function loadFolders() {
+  const r = await fetch(RAG_BASE + "index.json", { cache: "no-cache" });
+  if (!r.ok) throw new Error("index.json : HTTP " + r.status);
+  S.folders = (await r.json()).folders;
+  $("folders").innerHTML = "";
+  S.folders.forEach((f) => {
+    const b = document.createElement("button");
+    b.className = "btn"; b.textContent = f.label; b.dataset.id = f.id;
+    b.addEventListener("click", () => selectFolder(f.id));
+    $("folders").appendChild(b);
+  });
+  selectFolder(S.folders[0].id, true);
+}
+
+function selectFolder(id, quiet) {
+  if (S.busy || S.indexing) return;
+  S.folder = id;
+  document.querySelectorAll("#folders .btn").forEach((b) => b.classList.toggle("sel", b.dataset.id === id));
+  $("presets2").innerHTML = "";
+  (PRESETS_2[id] || []).concat([OFF_TOPIC]).forEach((q) => {
+    const b = document.createElement("button");
+    b.className = "btn chip" + (q === OFF_TOPIC ? " off" : ""); b.textContent = q.replace(/ ([?!:;])/g, nb + "$1");
+    b.title = q === OFF_TOPIC ? "Question hors sujet : la réponse n’est pas dans les documents" : "";
+    b.addEventListener("click", () => { $("q2").value = q; start2(); });
+    $("presets2").appendChild(b);
+  });
+  $("q2").value = "";
+  $("chunks").innerHTML = '<div class="hint">Posez une question sur ce dossier.</div>';
+  setBusyUI();
+  if (!quiet && S.model) ensureIndex().catch(showRagError);
+}
+
+/* ---------- découpage en extraits ---------- */
+const words = (s) => s.split(/\s+/).filter(Boolean).length;
+function chunkMarkdown(md, file) {
+  const lines = md.replace(/\r/g, "").split("\n");
+  let docTitle = file, sec = null; const sections = [];
+  for (const ln of lines) {
+    if (/^# /.test(ln)) { docTitle = ln.slice(2).trim(); continue; }
+    if (/^## /.test(ln)) { sec = { title: ln.slice(3).trim(), body: [] }; sections.push(sec); continue; }
+    if (sec) sec.body.push(ln);
+  }
+  const out = [];
+  for (const s of sections) {
+    if (/^sources?$/i.test(s.title)) continue;          // la liste des liens n'apporte rien au modèle
+    const paras = s.body.join("\n").split(/\n\s*\n/).map((p) => p.replace(/\s+/g, " ").trim()).filter(Boolean);
+    // découpe les paragraphes trop longs en phrases
+    const pieces = [];
+    for (const p of paras) {
+      if (words(p) <= 180) { pieces.push(p); continue; }
+      const sent = p.match(/[^.!?]+[.!?]+(\s|$)|[^.!?]+$/g) || [p];
+      let cur = "";
+      for (const st of sent) {
+        if (cur && words(cur + " " + st) > 160) { pieces.push(cur.trim()); cur = ""; }
+        cur += " " + st.trim();
+      }
+      if (cur.trim()) pieces.push(cur.trim());
+    }
+    // regroupe en morceaux de 120 à 180 mots environ
+    const groups = []; let g = "";
+    for (const p of pieces) {
+      if (g && words(g + " " + p) > 180) { groups.push(g); g = p; }
+      else g = g ? g + "\n" + p : p;
+    }
+    if (g) {
+      if (groups.length && words(g) < 60 && words(groups[groups.length - 1] + " " + g) <= 230) groups[groups.length - 1] += "\n" + g;
+      else groups.push(g);
+    }
+    groups.forEach((text, i) => out.push({
+      doc: docTitle, file, title: s.title + (groups.length > 1 ? " (" + (i + 1) + "/" + groups.length + ")" : ""), section: s.title, text,
+    }));
+  }
+  return out;
+}
+
+/* ---------- modèle d'embeddings ---------- */
+async function loadEmbedder() {
+  if (S.emb) return;
+  const device = S.device === "webgpu" ? "webgpu" : "wasm";
+  resetFiles("Chargement du modèle d’embeddings",
+    "Il transforme chaque extrait et chaque question en une liste de nombres (un vecteur)&nbsp;; deux textes proches ont des vecteurs proches. Téléchargé une seule fois, puis gardé dans le navigateur.");
+  try {
+    const E = EMBEDDERS.gemma;
+    const cfg = await AutoConfig.from_pretrained(E.id);
+    cfg.vision_config = null; cfg.audio_config = null;   // texte seulement
+    S.embTok = await AutoTokenizer.from_pretrained(E.id, { progress_callback: progressCb });
+    WASM_PATCH.on = device === "wasm";
+    S.emb = await AutoModel.from_pretrained(E.id, { config: cfg, device, dtype: "q4", progress_callback: progressCb });
+    S.embKey = "gemma"; S.embDevice = device;
+    await embedTexts(["test"]);
+  } catch (err) {
+    console.warn("EmbeddingGemma indisponible, repli sur multilingual-e5-small", err);
+    S.emb = null;
+    $("ovHint").innerHTML = "Repli sur un modèle d’embeddings plus petit (multilingual-e5-small).";
+    S.emb = await pipeline("feature-extraction", EMBEDDERS.e5.id, { device: "wasm", dtype: "q8", progress_callback: progressCb });
+    S.embKey = "e5"; S.embDevice = "wasm";
+  } finally {
+    $("overlay").hidden = true;
+    if (S.readyHTML) { $("progTxt").innerHTML = S.readyHTML; $("progFill").style.width = "100%"; }
+  }
+}
+async function embedTexts(texts) {
+  if (S.embKey === "gemma") {
+    const enc = S.embTok(texts, { padding: true, truncation: true });
+    const out = await S.emb(enc);
+    return out.sentence_embedding.tolist();
+  }
+  const out = await S.emb(texts, { pooling: "mean", normalize: true });
+  return out.tolist();
+}
+const dot = (a, b) => { let s = 0; for (let i = 0; i < a.length; i++) s += a[i] * b[i]; return s; };
+const norm = (a) => { const n = Math.sqrt(dot(a, a)) || 1; return a.map((x) => x / n); };
+
+/* ---------- index d'un dossier ---------- */
+S.indexing = false;
+async function ensureIndex() {
+  if (!S.folders) await loadFolders();
+  const id = S.folder;
+  if (S.index[id] || S.indexing) return;
+  S.indexing = true; setBusyUI();
+  try {
+    await loadEmbedder();
+    const folder = S.folders.find((f) => f.id === id);
+    let chunks = [];
+    for (const f of folder.files) {
+      const r = await fetch(RAG_BASE + folder.id + "/" + f, { cache: "no-cache" });
+      if (!r.ok) throw new Error(f + " : HTTP " + r.status);
+      chunks = chunks.concat(chunkMarkdown(await r.text(), f));
+    }
+    const E = EMBEDDERS[S.embKey];
+    const vecs = [];
+    const t0 = performance.now();
+    for (let i = 0; i < chunks.length; i++) {
+      $("chunks").innerHTML = '<div class="idx">Indexation de «&nbsp;' + esc(folder.label) + "&nbsp;»&nbsp;: extrait " + (i + 1) + " / " + chunks.length +
+        " (" + esc(chunks[i].title) + ')<div class="track"><span class="fill" style="width:' + ((i / chunks.length) * 100).toFixed(0) + '%"></span></div></div>';
+      await sleep0();
+      vecs.push(norm((await embedTexts([E.d(chunks[i].section, chunks[i].text)]))[0]));
+    }
+    S.index[id] = { chunks, vecs };
+    const secs = (performance.now() - t0) / 1000;
+    if (S.folder === id) $("chunks").innerHTML = '<div class="hint">«&nbsp;' + esc(folder.label) + "&nbsp;» indexé&nbsp;: " + chunks.length +
+      " extraits découpés par section «&nbsp;##&nbsp;», transformés en vecteurs en " + fr(secs) + nb + "s avec " + EMBEDDERS[S.embKey].label +
+      ". Posez une question.</div>";
+  } finally {
+    S.indexing = false; setBusyUI();
+  }
+  if (S.folder !== id) return ensureIndex();
+}
+function showRagError(err) {
+  console.error(err);
+  $("chunks").innerHTML = '<div class="err">Les documents n’ont pas pu être préparés.<small>' + esc(String(err.message || err).slice(0, 200)) + "</small></div>";
+  $("overlay").hidden = true;
+  S.indexing = false; setBusyUI();
+}
+
+/* ---------- question -> extraits -> réponse ---------- */
+async function start2() {
+  const q = $("q2").value.trim();
+  if (!q || !S.model || S.busy) return;
+  const ix = S.index[S.folder];
+  if (!ix) { await ensureIndex().catch(showRagError); return; }
+  const E = EMBEDDERS[S.embKey];
+  S.busy = true; setBusyUI();
+  let top;
+  try {
+    const qv = norm((await embedTexts([E.q(q)]))[0]);
+    const scored = ix.vecs.map((v, i) => ({ i, s: dot(qv, v) })).sort((a, b) => b.s - a.s);
+    top = scored.slice(0, 3);
+  } finally { S.busy = false; }
+  const best = top[0].s;
+  $("chunks").innerHTML = top.map(({ i, s }) => {
+    const c = ix.chunks[i];
+    return '<div class="chunk' + (s < best - 0.08 ? " low" : "") + '"><div class="ch"><span class="score">' + fr(s, 2) +
+      '</span><span class="ti">' + esc(c.title) + '</span></div><div class="tx">' + esc(c.text) + "</div></div>";
+  }).join("") + (S.embKey === "gemma" && best < 0.65
+    ? '<div class="hint" style="color:var(--red)">Scores faibles&nbsp;: aucun passage ne parle vraiment de la question.</div>'
+    : '<div class="hint">Score = similarité cosinus entre la question et l’extrait (1 = identique).</div>');
+
+  const extraits = top.map(({ i }, k) => {
+    const c = ix.chunks[i];
+    return "[Extrait " + (k + 1) + " — " + c.doc + " › " + c.title + "]\n" + c.text;
+  }).join("\n\n");
+  // la consigne est répétée après la question : un petit modèle suit mieux ce qu'il vient de lire
+  const user = "Extraits :\n\n" + extraits + "\n\nQuestion : " + q + "\n\n" + RAG_RULE;
+  const messages = [{ role: "system", content: SYSTEM_2 }, { role: "user", content: user }];
+  const shown = S.tokenizer.apply_chat_template(messages, { add_generation_prompt: true, tokenize: false, enable_thinking: false });
+  const nTok = S.tokenizer.encode(shown, { add_special_tokens: false }).length;
+  $("ctxInfo").textContent = "(" + nTok + " tokens)";
+  let html = esc(shown);
+  for (const { i } of top) { const t = esc(ix.chunks[i].text); html = html.split(t).join('<span class="ex">' + t + "</span>"); }
+  $("ctxPre").innerHTML = html.replace(/(&lt;\|[^|]*\|&gt;|&lt;\/?think&gt;)/g, '<span class="sp">$1</span>');
+  await generate(V2, messages, { maxNew: 160 });
+}
+$("gen2").addEventListener("click", start2);
+$("stop2").addEventListener("click", stopRun);
+$("q2").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); start2(); } });
+$("ctxClose").addEventListener("click", () => { $("ctx").open = false; });
+
+/* =====================================================================
+   CLAVIER
+   ===================================================================== */
+document.addEventListener("click", (e) => { const b = e.target.closest && e.target.closest("button"); if (b) b.blur(); });
+window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const typing = e.target && (e.target.tagName === "INPUT" && e.target.type === "text" || e.target.tagName === "SELECT" || e.target.tagName === "TEXTAREA");
+  if (e.key === "Escape") { stopRun(); $("ctx").open = false; return; }
+  if (typing) return;
+  if (e.key === "1" || e.key === "2") { showTab(+e.key); e.preventDefault(); return; }
+  if (e.key === " " && current === 1) {
+    e.preventDefault();
+    if (!e.repeat && $("stepMode").checked) nextToken();
+  }
+});
+
+/* ---------- démarrage ---------- */
+clearBars(V1); clearBars(V2);
+setBusyUI(); updateStepUI();
+loadFolders().catch((err) => { $("chunks").innerHTML = '<div class="err">index.json introuvable dans ' + esc(RAG_BASE) + "<small>" + esc(String(err.message || err)) + "</small></div>"; });
+window.__demo = { S, MODELS };   // pour le débogage dans la console
+</script>
+</body>
+</html>

@@ -1,0 +1,685 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Réseau de neurones</title>
+<style>
+  :root {
+    --navy: #10394B; --orange: #E8680A; --muted: #5A6B73; --light: #EEF3F5; --peach: #FDEFE3;
+    --red: #C62828; --line: #C9D6DC;
+  }
+  html, body { margin: 0; height: 100%; background: #fff; overflow: hidden; }
+  body { font-family: Calibri, "Segoe UI", sans-serif; color: var(--navy); }
+  * { box-sizing: border-box; }
+
+  /* Scène fixe 1280 x 720, mise à l'échelle de la fenêtre (rien ne défile) */
+  #stage {
+    position: absolute; left: 0; top: 0; width: 1280px; height: 720px;
+    transform-origin: 0 0; padding: 0 18px;
+    display: grid; grid-template-rows: 66px 624px 30px;
+  }
+  header { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+  h1 { font-size: 31px; margin: 0; font-weight: 700; letter-spacing: -0.2px; }
+  h1 span { color: var(--orange); }
+  .actions { display: flex; gap: 10px; }
+
+  main { display: grid; grid-template-columns: 584px 296px 1fr; gap: 22px; align-items: start; }
+
+  /* Colonne gauche : la carte */
+  #plotWrap { position: relative; width: 584px; height: 584px; }
+  #plot { width: 584px; height: 584px; display: block; border: 2px solid var(--navy); border-radius: 4px; cursor: crosshair; touch-action: none; }
+  .legend { font-size: 18px; color: var(--muted); margin-top: 8px; display: flex; gap: 16px; white-space: nowrap; }
+  .dot { display: inline-block; width: 14px; height: 14px; border-radius: 50%; vertical-align: -1px; margin-right: 5px; border: 2px solid #fff; box-shadow: 0 0 0 1px var(--muted); }
+  .dot.n { background: var(--navy); } .dot.o { background: var(--orange); }
+
+  #badge {
+    position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    background: var(--red); color: #fff; border-radius: 14px; padding: 18px 30px 20px;
+    text-align: center; box-shadow: 0 8px 30px rgba(0,0,0,.35); display: none; width: 440px;
+  }
+  #badge .big { font-size: 46px; font-weight: 700; line-height: 1.1; }
+  #badge .sub { font-size: 20px; margin: 6px 0 14px; }
+  #badge button { background: #fff; color: var(--red); border-color: #fff; }
+
+  /* Colonne du milieu : réglages */
+  .controls h2, .panel h2 { font-size: 28px; margin: 0 0 6px; line-height: 1.1; font-weight: 700; }
+  .controls h2 { margin-top: 12px; }
+  .controls h2:first-child { margin-top: 0; }
+  .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .lab { font-size: 19px; margin-top: 8px; }
+  .lab b { color: var(--orange); }
+  .note { font-size: 18px; color: var(--muted); margin-top: 0; }
+  .note.on { color: var(--orange); font-weight: 700; }
+  .check { display: flex; align-items: center; gap: 10px; font-size: 19px; margin-top: 6px; cursor: pointer; }
+  .check input { width: 24px; height: 24px; accent-color: var(--orange); margin: 0; cursor: pointer; }
+  .check.disabled { color: #9AA9B0; cursor: default; }
+  .check sup { font-size: 0.65em; line-height: 0; }
+
+  button {
+    font-family: inherit; font-size: 19px; color: var(--navy); background: #fff;
+    border: 2px solid var(--navy); border-radius: 8px; padding: 6px 12px; cursor: pointer;
+    line-height: 1.15; min-height: 40px;
+  }
+  button:hover { background: var(--light); }
+  button.sel { background: var(--navy); color: #fff; }
+  button.primary { background: var(--orange); border-color: var(--orange); color: #fff; font-weight: 700; min-width: 140px; }
+  button.primary:hover { background: #cf5c08; }
+  button.wide { width: 100%; margin-top: 8px; }
+  #btnRun.running { background: var(--navy); border-color: var(--navy); }
+
+  input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; background: transparent; margin: 0; cursor: pointer; }
+  input[type=range]:focus { outline: none; }
+  input[type=range]::-webkit-slider-runnable-track { height: 8px; background: var(--light); border: 1px solid var(--line); border-radius: 4px; }
+  input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 26px; height: 26px; border-radius: 50%; background: var(--orange); border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--orange); margin-top: -10px; }
+  input[type=range]::-moz-range-track { height: 8px; background: var(--light); border: 1px solid var(--line); border-radius: 4px; }
+  input[type=range]::-moz-range-thumb { width: 20px; height: 20px; border-radius: 50%; background: var(--orange); border: 3px solid #fff; box-shadow: 0 0 0 1.5px var(--orange); }
+
+  /* Colonne droite */
+  .tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 12px; }
+  .tile { background: var(--light); border-radius: 10px; padding: 6px 12px 4px; }
+  .tile .k { font-size: 18px; color: var(--muted); }
+  .tile .v { font-size: 34px; font-weight: 700; line-height: 1.1; }
+  .tile.acc { background: var(--peach); }
+  .panel { margin-bottom: 10px; }
+  .panel h2 { display: flex; justify-content: space-between; align-items: baseline; }
+  #lossVal { color: var(--orange); }
+  canvas.small { display: block; width: 100%; }
+  #net { height: 252px; }
+  #loss { height: 158px; background: #fff; }
+
+  footer { font-size: 18px; color: var(--muted); display: flex; align-items: center; white-space: nowrap; }
+  kbd { font-family: inherit; border: 1px solid var(--line); background: var(--light); border-radius: 4px; padding: 0 5px; color: var(--navy); }
+</style>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <h1>Regarder un réseau de neurones <span>apprendre</span></h1>
+    <div class="actions">
+      <button id="btnRun" class="primary">▶&#xFE0E; Lancer</button>
+      <button id="btnStep">Un pas</button>
+      <button id="btnReset">Réinitialiser les poids</button>
+    </div>
+  </header>
+
+  <main>
+    <section>
+      <div id="plotWrap">
+        <canvas id="plot"></canvas>
+        <div id="badge">
+          <div class="big">Divergence&nbsp;!</div>
+          <div class="sub">Le coût explose&nbsp;: le pas d’apprentissage est trop grand.</div>
+          <button id="btnBadgeReset">Réinitialiser</button>
+        </div>
+      </div>
+      <div class="legend">
+        <span><i class="dot n"></i>classe bleue</span>
+        <span><i class="dot o"></i>classe orange</span>
+        <span>Fond = réponse du réseau · trait = frontière</span>
+      </div>
+    </section>
+
+    <section class="controls">
+      <h2>Données</h2>
+      <div class="grid2" id="kinds">
+        <button data-kind="nuages">Deux nuages</button>
+        <button data-kind="xor">XOR</button>
+        <button data-kind="cercle">Cercle</button>
+        <button data-kind="spirale">Spirale</button>
+      </div>
+      <div class="lab">Bruit&nbsp;: <b id="vNoise"></b></div>
+      <input type="range" id="noise" min="0" max="50" step="5">
+      <button id="btnNew" class="wide">Nouveaux points</button>
+
+      <h2>Réseau</h2>
+      <div class="lab">Neurones cachés&nbsp;: <b id="vHidden"></b></div>
+      <input type="range" id="hidden" min="0" max="8" step="1">
+      <div class="note" id="perceptronNote">0 = perceptron (1958)</div>
+      <label class="check" id="twoWrap"><input type="checkbox" id="two"><span>2<sup>e</sup>&nbsp;couche cachée</span></label>
+
+      <h2>Apprentissage</h2>
+      <div class="lab">Pas d’apprentissage&nbsp;: <b id="vLr"></b></div>
+      <input type="range" id="lr" min="0" max="8" step="1">
+      <div class="lab">Vitesse&nbsp;: <b id="vSpeed"></b></div>
+      <input type="range" id="speed" min="1" max="20" step="1">
+    </section>
+
+    <section>
+      <div class="tiles">
+        <div class="tile"><div class="k">Époque</div><div class="v" id="vEpoch">0</div></div>
+        <div class="tile acc"><div class="k">Précision</div><div class="v" id="vAcc">–</div></div>
+      </div>
+      <div class="panel">
+        <h2>Le réseau</h2>
+        <canvas id="net" class="small"></canvas>
+      </div>
+      <div class="panel">
+        <h2><span>Coût (erreur)</span><span id="lossVal">–</span></h2>
+        <canvas id="loss" class="small"></canvas>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    Raccourcis&nbsp;: <kbd>Espace</kbd>&nbsp;lancer / pause · <kbd>R</kbd>&nbsp;réinitialiser · <kbd>1</kbd> à <kbd>4</kbd>&nbsp;données · clic = point bleu · <kbd>Maj</kbd>&nbsp;+ clic ou clic droit = point orange
+  </footer>
+</div>
+
+<script>
+// CORE-BEGIN
+// ===== Cœur de calcul (testé aussi sous Node) =====
+// Hasard reproductible
+function makeRng(seed) {
+  var s = seed >>> 0;
+  return function () {
+    s = (s + 0x6D2B79F5) >>> 0;
+    var t = s;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+function gauss(rng) {
+  var u = 1 - rng(), v = rng();
+  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+}
+function clip(v) { return v < -0.97 ? -0.97 : (v > 0.97 ? 0.97 : v); }
+
+// Jeux de données : points dans le carré [-1, 1]², classe 0 = bleu, 1 = orange.
+// noise entre 0 et 0.5 (déplacement aléatoire des points)
+function genData(kind, n, noise, rng) {
+  var pts = [], i, c, x, y, r, a, t, sd, j = noise * 0.45;
+  for (i = 0; i < n; i++) {
+    c = i % 2;
+    if (kind === 'nuages') {            // deux nuages séparables par une droite
+      var m = c ? 0.42 : -0.42; sd = 0.17;
+      x = m + gauss(rng) * sd; y = m + gauss(rng) * sd;
+    } else if (kind === 'xor') {        // quatre paquets en damier
+      var sx = rng() < 0.5 ? -1 : 1, sy = (c === 1 ? sx : -sx); sd = 0.14;
+      x = sx * 0.5 + gauss(rng) * sd; y = sy * 0.5 + gauss(rng) * sd;
+    } else if (kind === 'cercle') {     // un disque entouré d'un anneau
+      a = rng() * 2 * Math.PI;
+      r = c === 0 ? Math.sqrt(rng()) * 0.35 : 0.62 + rng() * 0.3;
+      x = r * Math.cos(a); y = r * Math.sin(a);
+    } else {                            // deux spirales imbriquées
+      t = (i >> 1) / (n / 2);
+      r = 0.08 + 0.82 * t;
+      a = 3 * Math.PI * t + c * Math.PI;
+      x = r * Math.cos(a); y = r * Math.sin(a);
+      j = noise * 0.25;
+    }
+    x += gauss(rng) * j; y += gauss(rng) * j;
+    pts.push({ x: clip(x), y: clip(y), c: c });
+  }
+  return pts;
+}
+
+// Réseau : perceptron multicouche. sizes = [2, h1, (h2), 1]
+// tanh dans les couches cachées, sigmoïde en sortie, poids initiaux de Xavier
+function createNet(sizes, rng) {
+  var net = { sizes: sizes.slice(), W: [], b: [], a: [], d: [], gW: [], gb: [], z: 0 }, l, i;
+  for (l = 0; l < sizes.length - 1; l++) {
+    var nin = sizes[l], nout = sizes[l + 1], lim = Math.sqrt(6 / (nin + nout));
+    var w = new Float64Array(nin * nout);
+    for (i = 0; i < w.length; i++) w[i] = (rng() * 2 - 1) * lim;
+    net.W.push(w); net.b.push(new Float64Array(nout));
+    net.gW.push(new Float64Array(nin * nout)); net.gb.push(new Float64Array(nout));
+  }
+  for (l = 0; l < sizes.length; l++) { net.a.push(new Float64Array(sizes[l])); net.d.push(new Float64Array(sizes[l])); }
+  return net;
+}
+// propagation avant : renvoie la probabilité « orange »
+function forward(net, x, y) {
+  var a = net.a, L = net.W.length, l, i, j;
+  a[0][0] = x; a[0][1] = y;
+  for (l = 0; l < L; l++) {
+    var nin = net.sizes[l], nout = net.sizes[l + 1], w = net.W[l], bb = net.b[l], ain = a[l], aout = a[l + 1];
+    for (j = 0; j < nout; j++) {
+      var s = bb[j], o = j * nin;
+      for (i = 0; i < nin; i++) s += w[o + i] * ain[i];
+      if (l === L - 1) { net.z = s; aout[j] = 1 / (1 + Math.exp(-s)); } else aout[j] = Math.tanh(s);
+    }
+  }
+  return a[L][0];
+}
+// rétropropagation d'un exemple : ajoute son gradient dans gW, gb
+function backprop(net, x, y, target) {
+  var p = forward(net, x, y), L = net.W.length, a = net.a, d = net.d, l, i, j;
+  d[L][0] = p - target; // dérivée de l'entropie croisée par rapport à z (sortie sigmoïde)
+  for (l = L - 1; l >= 0; l--) {
+    var nin = net.sizes[l], nout = net.sizes[l + 1], w = net.W[l], gw = net.gW[l], gb = net.gb[l];
+    var ain = a[l], dout = d[l + 1], din = d[l];
+    if (l > 0) for (i = 0; i < nin; i++) din[i] = 0;
+    for (j = 0; j < nout; j++) {
+      var dj = dout[j], o = j * nin;
+      gb[j] += dj;
+      for (i = 0; i < nin; i++) {
+        gw[o + i] += dj * ain[i];
+        if (l > 0) din[i] += dj * w[o + i];
+      }
+    }
+    if (l > 0) for (i = 0; i < nin; i++) din[i] *= 1 - ain[i] * ain[i]; // dérivée de tanh
+  }
+}
+// une époque = un passage sur tous les points, par lots de taille batch
+// (batch >= nombre de points : descente de gradient « plein lot », un pas par époque)
+function trainEpoch(net, pts, lr, batch, rng) {
+  var n = pts.length, order = net.order, k, i, l, m, s, e, t;
+  if (!n) return;
+  if (!order || order.length !== n) order = net.order = new Uint32Array(n);
+  for (i = 0; i < n; i++) order[i] = i;
+  if (batch < n) for (i = n - 1; i > 0; i--) { k = Math.floor(rng() * (i + 1)); t = order[i]; order[i] = order[k]; order[k] = t; }
+  for (s = 0; s < n; s += batch) {
+    e = Math.min(n, s + batch);
+    for (l = 0; l < net.W.length; l++) { net.gW[l].fill(0); net.gb[l].fill(0); }
+    for (k = s; k < e; k++) { var P = pts[order[k]]; backprop(net, P.x, P.y, P.c); }
+    m = lr / (e - s);
+    for (l = 0; l < net.W.length; l++) {
+      var w = net.W[l], gw = net.gW[l], bb = net.b[l], gb = net.gb[l];
+      for (i = 0; i < w.length; i++) w[i] -= m * gw[i];
+      for (i = 0; i < bb.length; i++) bb[i] -= m * gb[i];
+    }
+  }
+}
+// coût moyen (entropie croisée) et précision
+function evaluate(net, pts) {
+  var loss = 0, ok = 0, n = pts.length, i;
+  for (i = 0; i < n; i++) {
+    var P = pts[i], p = forward(net, P.x, P.y), z = P.c ? -net.z : net.z;
+    // -log(probabilité de la bonne classe) = log(1 + e^z), calculé sans débordement
+    loss += (z > 0 ? z : 0) + Math.log1p(Math.exp(-Math.abs(z)));
+    if ((p >= 0.5 ? 1 : 0) === P.c) ok++;
+  }
+  return { loss: n ? loss / n : 0, acc: n ? ok / n : 0 };
+}
+function netIsFinite(net) {
+  for (var l = 0; l < net.W.length; l++) {
+    var w = net.W[l], b = net.b[l], i;
+    for (i = 0; i < w.length; i++) if (!isFinite(w[i])) return false;
+    for (i = 0; i < b.length; i++) if (!isFinite(b[i])) return false;
+  }
+  return true;
+}
+// Divergence : coût infini / NaN, poids non finis, ou coût qui explose
+// (au hasard, le coût vaut ln 2 ≈ 0,69 ; au-delà de 4 l'apprentissage est parti en vrille)
+var SEUIL_DIVERGENCE = 4;
+function isDiverged(ev, net) {
+  return !isFinite(ev.loss) || ev.loss > SEUIL_DIVERGENCE || !netIsFinite(net);
+}
+var LR_STOPS = [0.001, 0.003, 0.01, 0.03, 0.1, 0.3, 1, 3, 10];
+// CORE-END
+
+// ===== Interface =====
+(function () {
+  var NAVY = [16, 57, 75], ORANGE = [232, 104, 10];
+  var N_POINTS = 200, GRID = 60, MINI = 20, MAX_HIST = 1200;
+  var KINDS = ['nuages', 'xor', 'cercle', 'spirale'];
+  var LR_LABELS = ['0,001', '0,003', '0,01', '0,03', '0,1', '0,3', '1', '3', '10'];
+
+  var S = {
+    kind: 'nuages', noise: 0.10, hidden: 0, two: false, lrIdx: 5, speed: 2,
+    running: false, diverged: false, epoch: 0,
+    pts: [], net: null, ev: { loss: NaN, acc: NaN },
+    hist: [], stride: 1
+  };
+  var rng = makeRng((Math.random() * 4294967296) >>> 0);
+  var dirty = true, scale = 1;
+
+  var $ = function (id) { return document.getElementById(id); };
+  var stage = $('stage'), plot = $('plot'), netC = $('net'), lossC = $('loss');
+  var pctx = plot.getContext('2d'), nctx = netC.getContext('2d'), lctx = lossC.getContext('2d');
+
+  // ---------- formats français ----------
+  function num(v, d) { return v.toFixed(d).replace('.', ','); }
+  function thousands(n) { return String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); }
+  function fmtLoss(v) { return !isFinite(v) ? '∞' : (v >= 100 ? num(v, 0) : v >= 10 ? num(v, 1) : num(v, 3)); }
+
+  // ---------- état ----------
+  function sizes() {
+    if (S.hidden === 0) return [2, 1];
+    return S.two ? [2, S.hidden, S.hidden, 1] : [2, S.hidden, 1];
+  }
+  function newData() {
+    S.pts = genData(S.kind, N_POINTS, S.noise, rng);
+    refreshEval(); dirty = true;
+  }
+  function newNet() {
+    S.net = createNet(sizes(), rng);
+    S.epoch = 0; S.hist = []; S.stride = 1;
+    setDiverged(false);
+    refreshEval(); record(); buildMinis(); dirty = true;
+  }
+  function refreshEval() { S.ev = S.pts.length ? evaluate(S.net || createNet(sizes(), rng), S.pts) : { loss: NaN, acc: NaN }; }
+  function record() {
+    if (!S.pts.length) return;
+    if (S.epoch % S.stride === 0) S.hist.push([S.epoch, S.ev.loss]);
+    if (S.hist.length > MAX_HIST) {
+      var h = [];
+      for (var i = 0; i < S.hist.length; i += 2) h.push(S.hist[i]);
+      S.hist = h; S.stride *= 2;
+    }
+  }
+  function step() {
+    if (!S.pts.length || S.diverged) return;
+    trainEpoch(S.net, S.pts, LR_STOPS[S.lrIdx], S.pts.length, rng); // plein lot
+    S.epoch++;
+    S.ev = evaluate(S.net, S.pts);
+    if (isDiverged(S.ev, S.net)) {
+      S.hist.push([S.epoch, isFinite(S.ev.loss) ? S.ev.loss : 1e6]);
+      setDiverged(true); setRunning(false);
+    } else record();
+    dirty = true;
+  }
+  function setDiverged(v) { S.diverged = v; $('badge').style.display = v ? 'block' : 'none'; }
+  function setRunning(v) {
+    S.running = v;
+    var b = $('btnRun');
+    b.textContent = v ? '❚❚ Pause' : '▶︎ Lancer';
+    b.classList.toggle('running', v);
+  }
+  function toggleRun() {
+    if (S.diverged) { newNet(); setRunning(true); return; }
+    setRunning(!S.running);
+  }
+  function setKind(k) {
+    S.kind = k;
+    var bs = document.querySelectorAll('#kinds button');
+    for (var i = 0; i < bs.length; i++) bs[i].classList.toggle('sel', bs[i].getAttribute('data-kind') === k);
+    newData(); newNet();
+  }
+
+  // ---------- réglages ----------
+  function syncLabels() {
+    $('vNoise').textContent = Math.round(S.noise * 100) + ' %';
+    $('vHidden').textContent = S.hidden;
+    $('vLr').textContent = LR_LABELS[S.lrIdx];
+    $('vSpeed').textContent = '×' + S.speed;
+    $('perceptronNote').classList.toggle('on', S.hidden === 0);
+    $('two').disabled = S.hidden === 0;
+    $('twoWrap').classList.toggle('disabled', S.hidden === 0);
+  }
+  $('noise').value = Math.round(S.noise * 100);
+  $('hidden').value = S.hidden;
+  $('lr').value = S.lrIdx;
+  $('speed').value = S.speed;
+  $('noise').addEventListener('input', function () { S.noise = this.value / 100; syncLabels(); newData(); });
+  $('hidden').addEventListener('input', function () { var v = +this.value; if (v !== S.hidden) { S.hidden = v; syncLabels(); newNet(); } });
+  $('two').addEventListener('change', function () { S.two = this.checked; this.blur(); newNet(); });
+  $('lr').addEventListener('input', function () { S.lrIdx = +this.value; syncLabels(); });
+  $('speed').addEventListener('input', function () { S.speed = +this.value; syncLabels(); });
+  $('btnNew').addEventListener('click', newData);
+  $('btnRun').addEventListener('click', toggleRun);
+  $('btnStep').addEventListener('click', function () { setRunning(false); step(); });
+  $('btnReset').addEventListener('click', newNet);
+  $('btnBadgeReset').addEventListener('click', newNet);
+  var kb = document.querySelectorAll('#kinds button');
+  for (var i = 0; i < kb.length; i++) kb[i].addEventListener('click', function () { setKind(this.getAttribute('data-kind')); });
+  // les boutons ne gardent pas le focus (sinon Espace les déclencherait)
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button'); if (b) b.blur();
+  });
+
+  // ---------- clavier ----------
+  window.addEventListener('keydown', function (e) {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.code === 'Space' || e.key === ' ') {
+      e.preventDefault();
+      if (document.activeElement && document.activeElement !== document.body) document.activeElement.blur();
+      if (!e.repeat) toggleRun();
+    } else if (e.key === 'r' || e.key === 'R') {
+      newNet();
+    } else if (e.key >= '1' && e.key <= '4') {
+      setKind(KINDS[+e.key - 1]);
+    }
+  });
+
+  // ---------- clic : ajouter un point ----------
+  plot.addEventListener('contextmenu', function (e) { e.preventDefault(); });
+  plot.addEventListener('pointerdown', function (e) {
+    e.preventDefault();
+    var r = plot.getBoundingClientRect();
+    var x = (e.clientX - r.left) / r.width * 2 - 1, y = 1 - (e.clientY - r.top) / r.height * 2;
+    if (x < -1 || x > 1 || y < -1 || y > 1) return;
+    var c = (e.button === 2 || e.shiftKey) ? 1 : 0;
+    S.pts.push({ x: x, y: y, c: c });
+    refreshEval(); dirty = true;
+  });
+
+  // ---------- mise à l'échelle de la scène ----------
+  function sizeCanvas(c, ctx) {
+    var w = c.clientWidth, h = c.clientHeight, k = scale * (window.devicePixelRatio || 1);
+    c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k));
+    ctx.setTransform(c.width / w, 0, 0, c.height / h, 0, 0);
+  }
+  function fit() {
+    scale = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+    stage.style.transform = 'scale(' + scale + ')';
+    stage.style.left = Math.max(0, (window.innerWidth - 1280 * scale) / 2) + 'px';
+    stage.style.top = Math.max(0, (window.innerHeight - 720 * scale) / 2) + 'px';
+    sizeCanvas(plot, pctx); sizeCanvas(netC, nctx); sizeCanvas(lossC, lctx);
+    dirty = true;
+  }
+  window.addEventListener('resize', fit);
+
+  // ---------- couleurs ----------
+  // t dans [-1, 1] : -1 = bleu franc, 0 = blanc, +1 = orange franc
+  function tint(t, strength, out, o) {
+    if (!(t === t)) t = 0; // NaN -> neutre
+    if (t > 1) t = 1; else if (t < -1) t = -1;
+    var C = t < 0 ? NAVY : ORANGE, a = Math.abs(t) * strength;
+    out[o] = 255 + (C[0] - 255) * a; out[o + 1] = 255 + (C[1] - 255) * a; out[o + 2] = 255 + (C[2] - 255) * a; out[o + 3] = 255;
+  }
+
+  // ---------- carte : fond + frontière + points ----------
+  var G1 = GRID + 1, gridVals = new Float64Array(G1 * G1);
+  var bgCanvas = document.createElement('canvas'); bgCanvas.width = G1; bgCanvas.height = G1;
+  var bgCtx = bgCanvas.getContext('2d'), bgImg = bgCtx.createImageData(G1, G1);
+
+  function drawPlot() {
+    var W = plot.clientWidth, H = plot.clientHeight, i, j, net = S.net;
+    for (j = 0; j < G1; j++) for (i = 0; i < G1; i++) {
+      var p = forward(net, -1 + 2 * i / GRID, 1 - 2 * j / GRID);
+      if (!(p === p)) p = 0.5;
+      gridVals[j * G1 + i] = p;
+      tint(2 * p - 1, 0.42, bgImg.data, (j * G1 + i) * 4);
+    }
+    bgCtx.putImageData(bgImg, 0, 0);
+    pctx.clearRect(0, 0, W, H);
+    pctx.imageSmoothingEnabled = true;
+    var cw = W / GRID, ch = H / GRID;
+    pctx.drawImage(bgCanvas, -cw / 2, -ch / 2, W + cw, H + ch);
+
+    // repères discrets
+    pctx.strokeStyle = 'rgba(90,107,115,0.18)'; pctx.lineWidth = 1;
+    pctx.beginPath(); pctx.moveTo(W / 2, 0); pctx.lineTo(W / 2, H); pctx.moveTo(0, H / 2); pctx.lineTo(W, H / 2); pctx.stroke();
+
+    // frontière p = 0,5 (carrés marchants)
+    pctx.strokeStyle = 'rgba(16,57,75,0.85)'; pctx.lineWidth = 2.5; pctx.lineCap = 'round';
+    pctx.beginPath();
+    for (j = 0; j < GRID; j++) for (i = 0; i < GRID; i++) {
+      var v00 = gridVals[j * G1 + i] - 0.5, v10 = gridVals[j * G1 + i + 1] - 0.5,
+          v01 = gridVals[(j + 1) * G1 + i] - 0.5, v11 = gridVals[(j + 1) * G1 + i + 1] - 0.5;
+      var pts = [];
+      var x0 = i * cw, y0 = j * ch;
+      if ((v00 < 0) !== (v10 < 0)) pts.push([x0 + cw * v00 / (v00 - v10), y0]);
+      if ((v10 < 0) !== (v11 < 0)) pts.push([x0 + cw, y0 + ch * v10 / (v10 - v11)]);
+      if ((v01 < 0) !== (v11 < 0)) pts.push([x0 + cw * v01 / (v01 - v11), y0 + ch]);
+      if ((v00 < 0) !== (v01 < 0)) pts.push([x0, y0 + ch * v00 / (v00 - v01)]);
+      if (pts.length >= 2) {
+        pctx.moveTo(pts[0][0], pts[0][1]); pctx.lineTo(pts[1][0], pts[1][1]);
+        if (pts.length === 4) { pctx.moveTo(pts[2][0], pts[2][1]); pctx.lineTo(pts[3][0], pts[3][1]); }
+      }
+    }
+    pctx.stroke();
+
+    // points
+    var P = S.pts, r = 6.5;
+    pctx.lineWidth = 1.8; pctx.strokeStyle = '#fff';
+    for (i = 0; i < P.length; i++) {
+      var px = (P[i].x + 1) / 2 * W, py = (1 - P[i].y) / 2 * H;
+      pctx.fillStyle = P[i].c ? '#E8680A' : '#10394B';
+      pctx.beginPath(); pctx.arc(px, py, r, 0, 2 * Math.PI);
+      pctx.fill(); pctx.stroke();
+    }
+  }
+
+  // ---------- dessin du réseau ----------
+  var minis = []; // minis[l][j] = { cv, ctx, img }
+  function buildMinis() {
+    minis = [];
+    var sz = S.net.sizes;
+    for (var l = 0; l < sz.length; l++) {
+      var row = [];
+      for (var j = 0; j < sz[l]; j++) {
+        var cv = document.createElement('canvas'); cv.width = MINI; cv.height = MINI;
+        var cx = cv.getContext('2d');
+        row.push({ cv: cv, ctx: cx, img: cx.createImageData(MINI, MINI) });
+      }
+      minis.push(row);
+    }
+  }
+  function updateMinis() {
+    var net = S.net, sz = net.sizes, L = sz.length - 1, l, j, gx, gy;
+    for (gy = 0; gy < MINI; gy++) for (gx = 0; gx < MINI; gx++) {
+      forward(net, -1 + 2 * (gx + 0.5) / MINI, 1 - 2 * (gy + 0.5) / MINI);
+      var o = (gy * MINI + gx) * 4;
+      for (l = 0; l <= L; l++) for (j = 0; j < sz[l]; j++) {
+        var v = net.a[l][j];
+        tint(l === L ? 2 * v - 1 : v, 0.85, minis[l][j].img.data, o);
+      }
+    }
+    for (l = 0; l <= L; l++) for (j = 0; j < sz[l]; j++) minis[l][j].ctx.putImageData(minis[l][j].img, 0, 0);
+  }
+  function drawNet() {
+    var W = netC.clientWidth, H = netC.clientHeight, net = S.net, sz = net.sizes, L = sz.length;
+    nctx.clearRect(0, 0, W, H);
+    updateMinis();
+    var top = 26, bottom = 6, left = 26, right = 10, maxN = Math.max.apply(null, sz);
+    var slot = (H - top - bottom) / maxN;
+    var cols = [], l, j, i;
+    for (l = 0; l < L; l++) {
+      var n = sz[l], box = Math.min(42, slot - 6);
+      if (n <= 2) box = Math.min(42, (H - top - bottom) / 2 - 20);
+      var x = left + box / 2 + (W - left - right - box) * (L === 1 ? 0 : l / (L - 1));
+      if (L > 1 && l === L - 1) x = W - right - box / 2;
+      var span = (H - top - bottom), gap = span / n, nodes = [];
+      for (j = 0; j < n; j++) nodes.push({ x: x, y: top + gap * (j + 0.5), s: box });
+      cols.push(nodes);
+    }
+    // liens : épaisseur = |poids|, couleur = signe
+    nctx.lineCap = 'round';
+    for (l = 0; l < L - 1; l++) {
+      var w = net.W[l], nin = sz[l];
+      for (j = 0; j < sz[l + 1]; j++) for (i = 0; i < nin; i++) {
+        var wv = w[j * nin + i];
+        if (!isFinite(wv)) continue;
+        var A = cols[l][i], B = cols[l + 1][j];
+        nctx.strokeStyle = wv > 0 ? 'rgba(232,104,10,0.85)' : 'rgba(16,57,75,0.8)';
+        nctx.lineWidth = 0.6 + Math.min(Math.abs(wv), 6) * 1.25;
+        nctx.beginPath(); nctx.moveTo(A.x + A.s / 2, A.y); nctx.lineTo(B.x - B.s / 2, B.y); nctx.stroke();
+      }
+    }
+    // neurones : vignette = ce que « voit » chaque neurone sur le carré
+    nctx.imageSmoothingEnabled = true;
+    for (l = 0; l < L; l++) for (j = 0; j < sz[l]; j++) {
+      var N = cols[l][j];
+      nctx.drawImage(minis[l][j].cv, N.x - N.s / 2, N.y - N.s / 2, N.s, N.s);
+      nctx.strokeStyle = '#10394B'; nctx.lineWidth = 1.5;
+      nctx.strokeRect(N.x - N.s / 2, N.y - N.s / 2, N.s, N.s);
+    }
+    // étiquettes
+    nctx.fillStyle = '#10394B'; nctx.font = 'bold 18px Calibri, "Segoe UI", sans-serif';
+    nctx.textAlign = 'right'; nctx.textBaseline = 'middle';
+    nctx.fillText('x', cols[0][0].x - cols[0][0].s / 2 - 6, cols[0][0].y);
+    nctx.fillText('y', cols[0][1].x - cols[0][1].s / 2 - 6, cols[0][1].y);
+    nctx.fillStyle = '#5A6B73'; nctx.font = '18px Calibri, "Segoe UI", sans-serif'; nctx.textBaseline = 'top';
+    for (l = 0; l < L; l++) {
+      var lab = l === 0 ? 'entrées' : l === L - 1 ? 'sortie' : (L > 3 ? 'cachée ' + l : 'cachée');
+      nctx.textAlign = l === 0 ? 'left' : l === L - 1 ? 'right' : 'center';
+      var lx = l === 0 ? Math.max(0, cols[l][0].x - cols[l][0].s / 2) : l === L - 1 ? W - 2 : cols[l][0].x;
+      nctx.fillText(lab, lx, 0);
+    }
+  }
+
+  // ---------- courbe du coût ----------
+  function drawLoss() {
+    var W = lossC.clientWidth, H = lossC.clientHeight, h = S.hist;
+    var ml = 46, mr = 10, mt = 8, mb = 26, pw = W - ml - mr, ph = H - mt - mb;
+    lctx.clearRect(0, 0, W, H);
+    var ymax = 0.8, i;
+    for (i = 0; i < h.length; i++) if (isFinite(h[i][1]) && h[i][1] > ymax) ymax = h[i][1];
+    ymax = niceMax(ymax * 1.05);
+    var xmax = Math.max(10, S.epoch);
+    // cadre
+    lctx.strokeStyle = '#C9D6DC'; lctx.lineWidth = 1;
+    lctx.beginPath(); lctx.moveTo(ml, mt); lctx.lineTo(ml, mt + ph); lctx.lineTo(ml + pw, mt + ph); lctx.stroke();
+    // ligne du hasard (ln 2)
+    var yh = mt + ph * (1 - Math.LN2 / ymax);
+    lctx.setLineDash([6, 5]); lctx.strokeStyle = '#5A6B73';
+    lctx.beginPath(); lctx.moveTo(ml, yh); lctx.lineTo(ml + pw, yh); lctx.stroke(); lctx.setLineDash([]);
+    lctx.fillStyle = '#5A6B73'; lctx.font = '18px Calibri, "Segoe UI", sans-serif';
+    lctx.textAlign = 'right'; lctx.textBaseline = 'bottom';
+    lctx.fillText('au hasard', ml + pw, yh - 1);
+    // graduations
+    lctx.textBaseline = 'middle';
+    lctx.fillText(num(ymax, ymax < 2 ? 1 : 0), ml - 6, mt + 6);
+    lctx.fillText('0', ml - 6, mt + ph);
+    lctx.textBaseline = 'top'; lctx.textAlign = 'left';
+    lctx.fillText('0', ml, mt + ph + 4);
+    lctx.textAlign = 'right';
+    lctx.fillText(thousands(xmax) + ' époques', ml + pw, mt + ph + 4);
+    // courbe
+    if (h.length) {
+      lctx.save();
+      lctx.beginPath(); lctx.rect(ml, mt - 2, pw + 2, ph + 4); lctx.clip();
+      lctx.strokeStyle = '#E8680A'; lctx.lineWidth = 3; lctx.lineJoin = 'round';
+      lctx.beginPath();
+      for (i = 0; i < h.length; i++) {
+        var v = isFinite(h[i][1]) ? h[i][1] : ymax;
+        var X = ml + pw * h[i][0] / xmax, Y = mt + ph * (1 - Math.min(v, ymax * 1.02) / ymax);
+        if (i === 0) lctx.moveTo(X, Y); else lctx.lineTo(X, Y);
+      }
+      lctx.stroke();
+      lctx.restore();
+    }
+  }
+  function niceMax(v) {
+    var steps = [0.8, 1, 1.5, 2, 3, 4, 5, 6, 8, 10, 15, 20, 30, 50, 100, 200, 500, 1000];
+    for (var i = 0; i < steps.length; i++) if (v <= steps[i]) return steps[i];
+    return Math.pow(10, Math.ceil(Math.log10(v)));
+  }
+
+  // ---------- chiffres ----------
+  function drawStats() {
+    $('vEpoch').textContent = thousands(S.epoch);
+    $('vAcc').textContent = isFinite(S.ev.acc) ? Math.round(S.ev.acc * 100) + ' %' : '–';
+    $('lossVal').textContent = S.pts.length ? fmtLoss(S.ev.loss) : '–';
+  }
+
+  // ---------- boucle d'animation ----------
+  // « Vitesse » = époques par image à 60 images/s ; on compte le temps réel
+  // pour que la vitesse soit la même sur un écran 60 Hz ou 144 Hz
+  var lastT = 0, budget = 0;
+  function frame(t) {
+    var dt = lastT ? Math.min(t - lastT, 100) : 16.67; lastT = t;
+    if (S.running && !S.diverged) {
+      budget += S.speed * dt / 16.67;
+      var k = Math.floor(budget); budget -= k;
+      while (k-- > 0 && S.running) step();
+    } else budget = 0;
+    if (dirty) {
+      dirty = false;
+      drawPlot(); drawNet(); drawLoss(); drawStats();
+    }
+    requestAnimationFrame(frame);
+  }
+
+  syncLabels();
+  fit();
+  setKind('nuages');
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
