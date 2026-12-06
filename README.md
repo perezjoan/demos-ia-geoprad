@@ -10,7 +10,7 @@ Tout tourne dans le navigateur : pas de serveur de calcul, pas de clé d’API, 
 
 | Page | Partie | Ce qu’on y voit |
 |---|---|---|
-| [ml.html](ml.html) | Matin, partie 1 | Régression, classification (k plus proches voisins) et clustering (k-means), avec des données urbaines inventées |
+| [ml.html](ml.html) | Matin, partie 1 | Régression, classification (k plus proches voisins) et clustering (k-means) sur des données abstraites inventées : on regarde seulement comment la machine apprend |
 | [reseau.html](reseau.html) | Matin, partie 1 | Un petit réseau de neurones qui apprend en direct : perceptron, XOR, couche cachée, pas d’apprentissage |
 | [llm.html](llm.html) | Matin, partie 2 | Tokens, probabilités du mot suivant, température, et la trace d’un agent (simulation pédagogique) |
 | [petit-llm.html](petit-llm.html) | Après-midi, partie 3 | Un vrai petit modèle de langage ouvert dans le navigateur, seul puis branché sur des documents (RAG), avec température, top-k et top-p |

@@ -149,7 +149,7 @@
   <section class="panel active" id="tab1">
     <canvas id="c1" class="plot" data-w="740" data-h="596"></canvas>
     <div class="side">
-      <p class="lead">Chaque point = un appartement. La machine cherche la droite qui prédit le <b>loyer</b> à partir de la <b>surface</b>.</p>
+      <p class="lead">Chaque point = un exemple (x, y). La machine cherche la droite qui prédit la <b>sortie y</b> à partir de l’<b>entrée x</b>.</p>
       <div class="eqbox">
         <div class="lbl" id="eqLbl">Ce que la machine a appris</div>
         <div class="eq" id="eq1"></div>
@@ -173,7 +173,7 @@
         <button class="btn" id="new1">Nouveaux points</button>
         <button class="btn primary" id="reveal">Révéler l’ordinateur</button>
       </div>
-      <div class="hint">Glisser un point pour le déplacer · clic dans le vide&nbsp;= ajouter un appartement · clic droit&nbsp;= le retirer</div>
+      <div class="hint">Glisser un point pour le déplacer · clic dans le vide&nbsp;= ajouter un exemple · clic droit&nbsp;= le retirer</div>
     </div>
   </section>
 
@@ -181,7 +181,7 @@
   <section class="panel" id="tab2">
     <canvas id="c2" class="plot" data-w="596" data-h="596"></canvas>
     <div class="side">
-      <p class="lead">Chaque point = une parcelle relevée sur le terrain&nbsp;: <b class="cb">bâti</b> ou <b class="cv">végétation</b>. Pour une parcelle inconnue, ses <b>k&nbsp;voisins</b> les plus proches votent. Le fond = la carte prédite.</p>
+      <p class="lead">Chaque point = un exemple (variable&nbsp;1, variable&nbsp;2) avec son étiquette&nbsp;: <b class="cb">classe&nbsp;A</b> ou <b class="cv">classe&nbsp;B</b>. Pour un point nouveau, ses <b>k&nbsp;voisins</b> les plus proches votent. Le fond = la frontière apprise.</p>
       <div class="ctrl">
         <div class="ctrl-row"><span class="lbl">k (nombre de voisins)</span><span class="val big" id="k2v"></span></div>
         <input type="range" id="k2" min="1" max="25" step="1" aria-label="k, nombre de voisins">
@@ -203,7 +203,7 @@
         <button class="btn" id="new2">Nouveaux points</button>
       </div>
       <div class="ctrl">
-        <div class="ctrl-row"><span class="lbl">Bruit (relevés erronés)</span><span class="val" id="noise2v"></span></div>
+        <div class="ctrl-row"><span class="lbl">Bruit (étiquettes erronées)</span><span class="val" id="noise2v"></span></div>
         <input type="range" id="noise2" min="0" max="30" step="2" aria-label="Bruit">
       </div>
     </div>
@@ -213,7 +213,7 @@
   <section class="panel" id="tab3">
     <canvas id="c3" class="plot" data-w="740" data-h="596"></canvas>
     <div class="side">
-      <p class="lead">Chaque point = un quartier (<b>densité</b>, <b>revenu</b>), sans étiquette&nbsp;: la machine cherche seule des groupes.</p>
+      <p class="lead">Chaque point = un exemple sans étiquette (<b>variable&nbsp;1</b>, <b>variable&nbsp;2</b>)&nbsp;: la machine cherche seule des groupes.</p>
       <div class="ctrl">
         <div class="ctrl-row"><span class="lbl">k (nombre de groupes)</span><span class="val big" id="k3v"></span></div>
         <input type="range" id="k3" min="2" max="6" step="1" aria-label="k, nombre de groupes">
@@ -271,24 +271,24 @@ function gauss(rng) {
 }
 function clamp(v, lo, hi) { return v < lo ? lo : (v > hi ? hi : v); }
 
-/* ---------- 1. Régression : loyer selon la surface ---------- */
-var TREND_A = 12.4, TREND_B = 180;   // « vraie » tendance inventée : 12,4 € par m² + 180 €
-var SURF_MIN = 20, SURF_MAX = 120;   // surfaces tirées entre 20 et 120 m²
-var RENT_LO = 60, RENT_HI = 2740;    // loyers gardés dans le cadre du graphique
-var NOISE_EUR = 50;                  // un cran de « Bruit » = 50 € d'écart type
+/* ---------- 1. Régression : sortie y selon l'entrée x ---------- */
+var TREND_A = 7, TREND_B = 15;       // « vraie » tendance inventée : y = 7 × x + 15
+var X_MIN = 1, X_MAX = 9;            // entrées x tirées entre 1 et 9
+var Y_LO = 2, Y_HI = 106;            // sorties y gardées dans le cadre du graphique
+var NOISE_STEP = 2;                  // un cran de « Bruit » = 2 d'écart type
 
-function genApartments(rng, n) {
+function genPoints1(rng, n) {
   var pts = [];
   for (var i = 0; i < n; i++) {
-    pts.push({ x: Math.round(SURF_MIN + rng() * (SURF_MAX - SURF_MIN)), e: gauss(rng), manual: false, y: 0 });
+    pts.push({ x: Math.round((X_MIN + rng() * (X_MAX - X_MIN)) * 10) / 10, e: gauss(rng), manual: false, y: 0 });
   }
   return pts;
 }
-// recalcule le loyer des points non déplacés à la main (e = tirage gaussien gardé)
-function applyRentNoise(pts, sd) {
+// recalcule la sortie y des points non déplacés à la main (e = tirage gaussien gardé)
+function applyNoise1(pts, sd) {
   for (var i = 0; i < pts.length; i++) {
     var p = pts[i];
-    if (!p.manual) p.y = clamp(TREND_A * p.x + TREND_B + sd * p.e, RENT_LO, RENT_HI);
+    if (!p.manual) p.y = clamp(TREND_A * p.x + TREND_B + sd * p.e, Y_LO, Y_HI);
   }
 }
 // Moindres carrés : droite y = a·x + b qui minimise la somme des écarts au carré
@@ -316,37 +316,28 @@ function sseOf(pts, a, b) {
   return s;
 }
 
-/* ---------- 2. Classification : bâti / végétation, k plus proches voisins ---------- */
-// Plan d'une commune imaginaire de 5 km × 5 km, coordonnées dans [0, 1]² (y vers le nord).
-// Bâti = bourg + urbanisation le long de deux routes + un hameau ; le reste = végétation.
-var MAP_KM = 5;
-var ROAD_A = [[0.36, 0.55], [0.55, 0.66], [0.75, 0.70], [1.02, 0.86]];
-var ROAD_B = [[0.34, 0.55], [0.29, 0.32], [0.37, -0.02]];
-var BOURG = [0.36, 0.55, 0.18], HAMEAU = [0.80, 0.23, 0.085];
-function distSeg(px, py, ax, ay, bx, by) {
-  var vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
-  var t = clamp((wx * vx + wy * vy) / (vx * vx + vy * vy), 0, 1);
-  var dx = px - (ax + t * vx), dy = py - (ay + t * vy);
-  return Math.sqrt(dx * dx + dy * dy);
-}
-function distPoly(px, py, poly) {
-  var m = Infinity;
-  for (var i = 0; i < poly.length - 1; i++) m = Math.min(m, distSeg(px, py, poly[i][0], poly[i][1], poly[i + 1][0], poly[i + 1][1]));
-  return m;
-}
-function truthBati(x, y) {
-  var dx = x - BOURG[0], dy = y - BOURG[1];
-  if (dx * dx + dy * dy < BOURG[2] * BOURG[2]) return 1;
-  if (distPoly(x, y, ROAD_A) < 0.065) return 1;
-  if (distPoly(x, y, ROAD_B) < 0.055) return 1;
-  dx = x - HAMEAU[0]; dy = y - HAMEAU[1];
-  return dx * dx + dy * dy < HAMEAU[2] * HAMEAU[2] ? 1 : 0;
-}
-// t = vraie occupation du sol, c = ce qu'a noté le relevé (erroné si u < bruit)
-function genParcels(rng, n) {
+/* ---------- 2. Classification : classe A / classe B, k plus proches voisins ---------- */
+// Deux croissants imbriqués dans [0, 1]² (variable 1, variable 2) : la frontière entre
+// les classes n'est pas une droite. Classe A (c = 1) = croissant du haut, classe B (c = 0)
+// = croissant du bas, avec un peu de dispersion et quelques points isolés tirés n'importe où.
+var MOON_SD = 0.09;      // dispersion autour des croissants
+var MOON_OFF = 0.8;      // décalage vertical du croissant B (plus grand = plus imbriqués)
+var P_OUTLIER = 0.03;    // part de points isolés, de classe tirée au hasard
+// t = vraie classe, c = étiquette notée (erronée si u < bruit)
+function genMoons(rng, n) {
   var pts = [];
   for (var i = 0; i < n; i++) {
-    var x = 0.02 + rng() * 0.96, y = 0.02 + rng() * 0.96, t = truthBati(x, y);
+    var x, y, t;
+    if (rng() < P_OUTLIER) {
+      x = 0.03 + rng() * 0.94; y = 0.03 + rng() * 0.94; t = rng() < 0.5 ? 1 : 0;
+    } else {
+      t = rng() < 0.5 ? 1 : 0;
+      var a = Math.PI * rng();
+      var mx = t ? Math.cos(a) : 1 - Math.cos(a), my = t ? Math.sin(a) : MOON_OFF - Math.sin(a);
+      mx += gauss(rng) * MOON_SD; my += gauss(rng) * MOON_SD;
+      x = clamp((mx + 1.35) / 3.7, 0.02, 0.98);
+      y = clamp((my + 0.45) / 1.7, 0.02, 0.98);
+    }
     pts.push({ x: x, y: y, t: t, u: rng(), c: t });
   }
   return pts;
@@ -374,17 +365,17 @@ function knnVote(train, x, y, k) {
   return { c: c, n1: n1, n0: n0, idx: Array.prototype.slice.call(KB_I, 0, m) };
 }
 // Jeu par défaut de l'onglet 2. On retire au plus 30 fois pour que le jeu affiché montre bien
-// le phénomène moyen (k = 1 en dessous du meilleur k, k = 25 aussi) : c'est le cas de ~75 % des tirages.
-var N_TRAIN = 250, N_TEST = 200, KMAX = 25;
+// le phénomène moyen (k = 1 en dessous du meilleur k, k = 25 aussi) : c'est le cas de ~90 % des tirages.
+var N_TRAIN = 120, N_TEST = 200, KMAX = 25;
 function knnTeachingOk(curveTest) {
   var bk = 1;
   for (var k = 1; k <= KMAX; k++) if (curveTest[k] > curveTest[bk] + 1e-9) bk = k;
   return bk >= 3 && bk <= 15 && curveTest[1] <= curveTest[bk] - 0.03 && curveTest[KMAX] <= curveTest[bk] - 0.02;
 }
-function genParcelSet(rng, noise) {
+function genClassSet(rng, noise) {
   var s = null;
   for (var t = 0; t < 30; t++) {
-    s = { train: genParcels(rng, N_TRAIN), test: genParcels(rng, N_TEST) };
+    s = { train: genMoons(rng, N_TRAIN), test: genMoons(rng, N_TEST) };
     applyLabelNoise(s.train, noise); applyLabelNoise(s.test, noise);
     if (knnTeachingOk(knnCurve(s.train, s.test, KMAX))) break;
   }
@@ -417,7 +408,7 @@ function knnCurve(train, queries, kmax) {
 }
 
 /* ---------- 3. Clustering : k-moyennes ---------- */
-// nuages de quartiers dans [0, 1]² (x = densité, y = revenu médian)
+// nuages de points sans étiquette dans [0, 1]² (x = variable 1, y = variable 2)
 function genBlobs(rng, nb) {
   var cs = [], tries = 0, pts = [], i, j;
   while (cs.length < nb && tries < 5000) {
@@ -506,18 +497,17 @@ function frNum(v, d) {
   s[0] = s[0].replace(/\B(?=(\d{3})+(?!\d))/g, NB);
   return (neg ? "−" : "") + s.join(",");
 }
-function frEuro(v) { return frNum(Math.round(v), 0) + NB + "€"; }
 function frPct(p) { return Math.round(p * 100) + NB + "%"; }
 
 if (typeof module !== "undefined" && module.exports) {
   module.exports = {
-    makeRng: makeRng, gauss: gauss, genApartments: genApartments, applyRentNoise: applyRentNoise, linFit: linFit,
-    maeOf: maeOf, sseOf: sseOf, truthBati: truthBati, genParcels: genParcels, applyLabelNoise: applyLabelNoise,
+    makeRng: makeRng, gauss: gauss, genPoints1: genPoints1, applyNoise1: applyNoise1, linFit: linFit,
+    maeOf: maeOf, sseOf: sseOf, genMoons: genMoons, applyLabelNoise: applyLabelNoise,
     knnVote: knnVote, knnAccuracy: knnAccuracy, knnCurve: knnCurve, knnTeachingOk: knnTeachingOk,
-    genParcelSet: genParcelSet, N_TRAIN: N_TRAIN, N_TEST: N_TEST, KMAX: KMAX, genBlobs: genBlobs, assignStep: assignStep,
+    genClassSet: genClassSet, N_TRAIN: N_TRAIN, N_TEST: N_TEST, KMAX: KMAX, genBlobs: genBlobs, assignStep: assignStep,
     updateStep: updateStep, inertiaOf: inertiaOf, forgyCentres: forgyCentres, newLabels: newLabels,
-    runKmeans: runKmeans, badStart: badStart, frNum: frNum, frEuro: frEuro, frPct: frPct,
-    NOISE_EUR: NOISE_EUR, TREND_A: TREND_A, TREND_B: TREND_B
+    runKmeans: runKmeans, badStart: badStart, frNum: frNum, frPct: frPct,
+    NOISE_STEP: NOISE_STEP, TREND_A: TREND_A, TREND_B: TREND_B
   };
 }
 // CORE-END
@@ -592,10 +582,10 @@ if (typeof document !== "undefined") (function () {
      ===================================================================== */
   var c1 = regCanvas("c1");
   var M1 = { l: 86, r: 22, t: 44, b: 56 };
-  var XR = [10, 130], YR = [0, 2800], HX = [30, 110];
+  var XR = [0, 10], YR = [0, 110], HX = [2, 8];
   var R = {
     rng: makeRng(seed0 ^ 0x1111), pts: [], level: 3, outlierOn: false, out: null,
-    hand: false, revealed: false, hy: [500, 900], showRes: true,
+    hand: false, revealed: false, hy: [20, 40], showRes: true,
     fit: { a: 0, b: 0 }, ghost: null, disp: null, drag: null, hover: null, dirty: true
   };
   function X1(x) { return M1.l + (x - XR[0]) / (XR[1] - XR[0]) * (c1.w - M1.l - M1.r); }
@@ -603,16 +593,16 @@ if (typeof document !== "undefined") (function () {
   function iX1(px) { return XR[0] + (px - M1.l) / (c1.w - M1.l - M1.r) * (XR[1] - XR[0]); }
   function iY1(py) { return YR[0] + (c1.h - M1.b - py) / (c1.h - M1.t - M1.b) * (YR[1] - YR[0]); }
   function inPlot1(p) { return p.x >= M1.l && p.x <= c1.w - M1.r && p.y >= M1.t && p.y <= c1.h - M1.b; }
-  function sd1() { return R.level * NOISE_EUR; }
-  function newOutlier() { return { x: 25, y: 2650, manual: true, lux: true }; }
+  function sd1() { return R.level * NOISE_STEP; }
+  function newOutlier() { return { x: 1.5, y: 100, manual: true, lux: true }; }
   function allPts() { return R.outlierOn ? R.pts.concat([R.out]) : R.pts; }
   function handLine() { var a = (R.hy[1] - R.hy[0]) / (HX[1] - HX[0]); return { a: a, b: R.hy[0] - a * HX[0] }; }
   function compVisible() { return !R.hand || R.revealed; }
 
   function new1() {
-    R.pts = genApartments(R.rng, 40);
+    R.pts = genPoints1(R.rng, 40);
     R.out = newOutlier();
-    applyRentNoise(R.pts, sd1());
+    applyNoise1(R.pts, sd1());
     refit();
   }
   function refit() {
@@ -622,39 +612,40 @@ if (typeof document !== "undefined") (function () {
     text1(); R.dirty = true;
   }
   function eqText(L) {
-    return "loyer ≈ " + frNum(L.a, 1) + NB + "€ × surface " + (L.b < -0.5 ? "−" : "+") + " " + frEuro(Math.abs(L.b));
+    return "y ≈ " + frNum(L.a, 1) + " × x " + (L.b < -0.05 ? "−" : "+") + " " + frNum(Math.abs(L.b), 1);
   }
+  function fr1(v) { return frNum(v, 1); }
   function text1() {
     var P = allPts(), cm = maeOf(P, R.fit.a, R.fit.b), H = handLine(), hm = maeOf(P, H.a, H.b);
-    $("noise1v").textContent = R.level ? "±" + NB + frEuro(sd1()) : "aucun";
+    $("noise1v").textContent = R.level ? "±" + NB + frNum(sd1(), 0) : "aucun";
     $("reveal").classList.toggle("on", R.hand);
     $("reveal").textContent = R.revealed ? "Cacher l’ordinateur" : "Révéler l’ordinateur";
     var v = "";
     if (!R.hand) {
       $("eqLbl").textContent = "Ce que la machine a appris";
       $("eq1").textContent = eqText(R.fit);
-      $("eq2").innerHTML = "Exemple&nbsp;: 60&nbsp;m² → environ <b>" + frEuro(R.fit.a * 60 + R.fit.b) + "&nbsp;/ mois</b>";
+      $("eq2").innerHTML = "Pour x&nbsp;= 6 → y environ <b>" + fr1(R.fit.a * 6 + R.fit.b) + "</b>";
       $("t1k").textContent = "Erreur moyenne";
-      $("t1v").textContent = frEuro(cm); $("t1v").classList.remove("q");
-      $("t2k").textContent = "Appartements";
+      $("t1v").textContent = fr1(cm); $("t1v").classList.remove("q");
+      $("t2k").textContent = "Exemples";
       $("t2v").textContent = P.length;
-      v = "En moyenne, la droite se trompe de <b>" + frEuro(cm) + "</b> par appartement.";
-      if (R.outlierOn) v += "<br>L’appartement de luxe (en rouge) tire la droite vers lui. Pointillés&nbsp;= droite sans lui.";
+      v = "En moyenne, la droite se trompe de <b>" + fr1(cm) + "</b> par exemple.";
+      if (R.outlierOn) v += "<br>La valeur aberrante (en rouge) tire la droite vers elle. Pointillés&nbsp;= droite sans elle.";
     } else {
       $("eqLbl").textContent = "Votre droite";
       $("eq1").textContent = eqText(H);
       $("eq2").innerHTML = "Ordinateur&nbsp;: " + (R.revealed ? "<b>" + eqText(R.fit) + "</b>" : "?");
       $("t1k").textContent = "Erreur – ordinateur";
-      $("t1v").textContent = R.revealed ? frEuro(cm) : "?"; $("t1v").classList.toggle("q", !R.revealed);
+      $("t1v").textContent = R.revealed ? fr1(cm) : "?"; $("t1v").classList.toggle("q", !R.revealed);
       $("t2k").textContent = "Erreur – votre droite";
-      $("t2v").textContent = frEuro(hm);
+      $("t2v").textContent = fr1(hm);
       if (!R.revealed) {
         v = "Faites glisser les deux poignées orange pour réduire l’erreur, puis «" + NB + "Révéler l’ordinateur" + NB + "» (<kbd>V</kbd>).";
       } else {
-        var diff = Math.round(hm) - Math.round(cm);
-        if (diff > 0) v = "<span class=\"bad\">L’ordinateur gagne de " + frEuro(diff) + ".</span> Apprendre = chercher la droite qui fait le moins d’erreurs.";
+        var diff = (Math.round(hm * 10) - Math.round(cm * 10)) / 10;   // écart d'erreur, arrondi au dixième
+        if (diff > 0) v = "<span class=\"bad\">L’ordinateur gagne (erreur plus petite de " + fr1(diff) + ").</span> Apprendre = chercher la droite qui fait le moins d’erreurs.";
         else if (diff === 0) v = "<span class=\"good\">Égalité" + NB + "!</span> Vous avez trouvé (presque) la même droite que l’ordinateur.";
-        else v = "<span class=\"good\">Vous gagnez de " + frEuro(-diff) + "" + NB + "!</span> L’ordinateur minimise les écarts <i>au carré</i>&nbsp;: il redoute surtout les grosses erreurs.";
+        else v = "<span class=\"good\">Vous gagnez (erreur plus petite de " + fr1(-diff) + ")" + NB + "!</span> L’ordinateur minimise les écarts <i>au carré</i>&nbsp;: il redoute surtout les grosses erreurs.";
       }
     }
     $("verdict1").innerHTML = v;
@@ -668,12 +659,12 @@ if (typeof document !== "undefined") (function () {
     // grille et graduations
     ctx.lineWidth = 1; ctx.strokeStyle = GRID; ctx.fillStyle = MUTED; ctx.font = font(18);
     ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (var yv = 0; yv <= 2500; yv += 500) {
+    for (var yv = 0; yv <= 100; yv += 20) {
       ctx.beginPath(); ctx.moveTo(pl, Y1(yv)); ctx.lineTo(pr, Y1(yv)); ctx.stroke();
-      ctx.fillText(frEuro(yv), pl - 8, Y1(yv));
+      ctx.fillText(yv, pl - 8, Y1(yv));
     }
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    for (var xv = 20; xv <= 120; xv += 20) {
+    for (var xv = 0; xv <= 10; xv += 2) {
       ctx.beginPath(); ctx.moveTo(X1(xv), pt); ctx.lineTo(X1(xv), pb); ctx.stroke();
       ctx.fillText(xv, X1(xv), pb + 6);
     }
@@ -681,9 +672,9 @@ if (typeof document !== "undefined") (function () {
     ctx.beginPath(); ctx.moveTo(pl, pt); ctx.lineTo(pl, pb); ctx.lineTo(pr, pb); ctx.stroke();
     ctx.fillStyle = NAVY; ctx.font = font(20, true);
     ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    ctx.fillText("Loyer (€" + NB + "/ mois)", 12, 26);
+    ctx.fillText("Sortie y", 12, 26);
     ctx.textAlign = "right";
-    ctx.fillText("Surface (m²)", pr, H - 8);
+    ctx.fillText("Entrée x", pr, H - 8);
 
     var C = R.disp, Hl = handLine(), active = R.hand ? Hl : C;
     ctx.save();
@@ -717,7 +708,7 @@ if (typeof document !== "undefined") (function () {
     }
     if (R.outlierOn) {
       ctx.fillStyle = RED; ctx.font = font(19, true); ctx.textAlign = "left"; ctx.textBaseline = "middle";
-      ctx.fillText("appartement de luxe", X1(R.out.x) + 14, Y1(R.out.y));
+      ctx.fillText("valeur aberrante", X1(R.out.x) + 14, Y1(R.out.y));
     }
     // poignées de la droite à la main (dessinées en dernier)
     function handles() {
@@ -729,17 +720,17 @@ if (typeof document !== "undefined") (function () {
       ctx.moveTo(hx - 4, hy + 3); ctx.lineTo(hx, hy + 7); ctx.lineTo(hx + 4, hy + 3); ctx.stroke();
     }
     }
-    // survol : prédiction pour la surface sous la souris
+    // survol : prédiction pour l'entrée x sous la souris
     if (R.hover && !R.drag && hitHandle(R.hover) < 0 && !hitPoint1(R.hover)) {
       var L = compVisible() && !R.hand ? R.fit : (R.hand ? Hl : null);
       if (L) {
-        var sx = clamp(Math.round(iX1(R.hover.x)), SURF_MIN - 5, SURF_MAX + 5), py = L.a * sx + L.b;
+        var sx = clamp(Math.round(iX1(R.hover.x) * 10) / 10, X_MIN - 0.5, X_MAX + 0.5), py = L.a * sx + L.b;
         if (py > YR[0] && py < YR[1]) {
           ctx.strokeStyle = R.hand ? ORANGE : NAVY; ctx.lineWidth = 1.5; ctx.setLineDash([5, 5]);
           ctx.beginPath(); ctx.moveTo(X1(sx), pb); ctx.lineTo(X1(sx), Y1(py)); ctx.lineTo(pl, Y1(py)); ctx.stroke();
           ctx.setLineDash([]);
           dot(ctx, X1(sx), Y1(py), 6, "#fff", R.hand ? ORANGE : NAVY, 3);
-          labelBox(ctx, sx + NB + "m² → ≈" + NB + frEuro(py), X1(sx), Y1(py), W, H, R.hand ? ORANGE : NAVY);
+          labelBox(ctx, "x" + NB + "=" + NB + fr1(sx) + " → y" + NB + "≈" + NB + fr1(py), X1(sx), Y1(py), W, H, R.hand ? ORANGE : NAVY);
         }
       }
     }
@@ -777,7 +768,7 @@ if (typeof document !== "undefined") (function () {
       var pt = hitPoint1(p);
       if (pt) R.drag = { kind: "p", p: pt };
       else if (inPlot1(p)) {
-        var np = { x: clamp(iX1(p.x), XR[0] + 1, XR[1] - 1), y: clamp(iY1(p.y), 20, YR[1] - 20), manual: true, e: 0 };
+        var np = { x: clamp(iX1(p.x), XR[0] + 0.1, XR[1] - 0.1), y: clamp(iY1(p.y), 1, YR[1] - 1), manual: true, e: 0 };
         R.pts.push(np); R.drag = { kind: "p", p: np }; refit();
       }
     }
@@ -789,8 +780,8 @@ if (typeof document !== "undefined") (function () {
     if (R.drag) {
       if (R.drag.kind === "h") R.hy[R.drag.i] = clamp(iY1(p.y), YR[0], YR[1]);
       else {
-        R.drag.p.x = clamp(iX1(p.x), XR[0] + 1, XR[1] - 1);
-        R.drag.p.y = clamp(iY1(p.y), 20, YR[1] - 20);
+        R.drag.p.x = clamp(iX1(p.x), XR[0] + 0.1, XR[1] - 0.1);
+        R.drag.p.y = clamp(iY1(p.y), 1, YR[1] - 1);
         R.drag.p.manual = true;
       }
       refit();
@@ -809,7 +800,7 @@ if (typeof document !== "undefined") (function () {
   function setHand(v) { R.hand = v; R.revealed = false; $("hand").checked = v; refit(); }
   function toggleReveal() { if (!R.hand) return; R.revealed = !R.revealed; refit(); }
   $("noise1").value = R.level;
-  $("noise1").addEventListener("input", function () { R.level = +this.value; applyRentNoise(R.pts, sd1()); refit(); });
+  $("noise1").addEventListener("input", function () { R.level = +this.value; applyNoise1(R.pts, sd1()); refit(); });
   $("outlier").addEventListener("change", function () { setOutlier(this.checked); });
   $("hand").addEventListener("change", function () { setHand(this.checked); });
   $("showRes").addEventListener("change", function () { R.showRes = this.checked; R.dirty = true; });
@@ -821,7 +812,7 @@ if (typeof document !== "undefined") (function () {
      ===================================================================== */
   var c2 = regCanvas("c2"), c2b = regCanvas("c2b");
   var G2 = 120;
-  var CLASS = ["végétation", "bâti"], CCOL = [GREEN, NAVY];
+  var CLASS = ["classe" + NB + "B", "classe" + NB + "A"], CCOL = [GREEN, NAVY];
   var TINT = [[46, 139, 62], [28, 84, 128]];
   var K = {
     rng: makeRng(seed0 ^ 0x2222), train: [], test: [], noise: 0.16, k: 1, showTest: false,
@@ -831,7 +822,7 @@ if (typeof document !== "undefined") (function () {
   var bg2ctx = bg2.getContext("2d"), bg2img = bg2ctx.createImageData(G2, G2);
 
   function new2() {
-    var s = genParcelSet(K.rng, K.noise);
+    var s = genClassSet(K.rng, K.noise);
     K.train = s.train; K.test = s.test;
     relabel2();
   }
@@ -865,9 +856,9 @@ if (typeof document !== "undefined") (function () {
     $("sTest").textContent = frPct(te);
     $("noise2v").textContent = Math.round(K.noise * 100) + NB + "%";
     var v;
-    if (K.k <= 2) v = "<span class=\"bad\">Par cœur&nbsp;:</span> la frontière contourne chaque point, même les relevés erronés → <b>surapprentissage</b>.";
+    if (K.k <= 2) v = "<span class=\"bad\">Par cœur&nbsp;:</span> la frontière contourne chaque point, même les étiquettes erronées → <b>surapprentissage</b>.";
     else if (te >= best - 0.015) v = "<span class=\"good\">Bon compromis&nbsp;:</span> parmi les meilleurs scores sur des points jamais vus (meilleur k ici&nbsp;: " + bk + ").";
-    else if (K.k > bk && K.k >= 12) v = "<span class=\"bad\">Trop lisse&nbsp;:</span> les routes et le hameau s’effacent, la carte ignore les détails → <b>sous-apprentissage</b>.";
+    else if (K.k > bk && K.k >= 12) v = "<span class=\"bad\">Trop lisse&nbsp;:</span> la frontière ignore la forme des données → <b>sous-apprentissage</b>.";
     else if (K.k > bk) v = "Un peu trop lisse&nbsp;: le score sur les points jamais vus redescend (meilleur k ici&nbsp;: " + bk + ").";
     else v = "Encore un peu collé aux points (meilleur k ici&nbsp;: " + bk + ").";
     $("verdict2").innerHTML = v;
@@ -879,7 +870,7 @@ if (typeof document !== "undefined") (function () {
   }
   function vote2() {
     if (!K.probe) {
-      $("vote").innerHTML = "<span class=\"m\">Survolez la carte&nbsp;: les k voisins votent. Clic&nbsp;= figer le point.</span>";
+      $("vote").innerHTML = "<span class=\"m\">Survolez le graphique&nbsp;: les k voisins votent. Clic&nbsp;= figer le point.</span>";
       return;
     }
     var v = knnVote(K.train, K.probe.x, K.probe.y, K.k);
@@ -943,16 +934,15 @@ if (typeof document !== "undefined") (function () {
         ctx.moveTo(ep.x + 5, ep.y - 5); ctx.lineTo(ep.x - 5, ep.y + 5); ctx.stroke();
       }
     }
-    // échelle et nord
-    var km = W / MAP_KM;
-    roundRect(ctx, 10, H - 50, km + 26, 40, 6); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
-    ctx.fillStyle = NAVY; ctx.fillRect(23, H - 22, km, 5);
-    ctx.font = font(18, true); ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
-    ctx.fillText("1" + NB + "km", 23 + km / 2, H - 28);
-    roundRect(ctx, W - 46, 10, 36, 54, 6); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
-    ctx.fillStyle = NAVY;
-    ctx.beginPath(); ctx.moveTo(W - 28, 16); ctx.lineTo(W - 37, 38); ctx.lineTo(W - 28, 33); ctx.lineTo(W - 19, 38); ctx.closePath(); ctx.fill();
-    ctx.fillText("N", W - 28, 58);
+    // noms des deux variables (axes)
+    ctx.font = font(18, true); ctx.textBaseline = "middle";
+    function axisTag(text, x, y, align) {
+      var tw = ctx.measureText(text).width, bx = align === "right" ? x - tw - 18 : x;
+      roundRect(ctx, bx, y - 15, tw + 18, 30, 6); ctx.fillStyle = "rgba(255,255,255,0.9)"; ctx.fill();
+      ctx.fillStyle = NAVY; ctx.textAlign = "left"; ctx.fillText(text, bx + 9, y + 1);
+    }
+    axisTag("variable" + NB + "1 →", W - 10, H - 25, "right");
+    axisTag("↑ variable" + NB + "2", 10, 25, "left");
     // curseur et vote
     if (v) {
       var cp = P2(K.probe.x, K.probe.y);
@@ -1168,22 +1158,22 @@ if (typeof document !== "undefined") (function () {
     // grille et axes
     ctx.lineWidth = 1; ctx.strokeStyle = "rgba(90,107,115,0.18)"; ctx.fillStyle = MUTED; ctx.font = font(18);
     ctx.textAlign = "right"; ctx.textBaseline = "middle";
-    for (var rv = 10; rv <= 50; rv += 10) {
-      var yy = Y3((rv - 10) / 40);
+    for (var rv = 0; rv <= 10; rv += 2) {
+      var yy = Y3(rv / 10);
       ctx.beginPath(); ctx.moveTo(pl, yy); ctx.lineTo(pr, yy); ctx.stroke();
-      ctx.fillText(rv + NB + "k€", pl - 8, yy);
+      ctx.fillText(rv, pl - 8, yy);
     }
     ctx.textAlign = "center"; ctx.textBaseline = "top";
-    for (var dv = 0; dv <= 250; dv += 50) {
-      var xx = X3(dv / 250);
+    for (var dv = 0; dv <= 10; dv += 2) {
+      var xx = X3(dv / 10);
       ctx.beginPath(); ctx.moveTo(xx, pt); ctx.lineTo(xx, pb); ctx.stroke();
       ctx.fillText(dv, xx, pb + 6);
     }
     ctx.strokeStyle = MUTED; ctx.lineWidth = 1.5;
     ctx.beginPath(); ctx.moveTo(pl, pt); ctx.lineTo(pl, pb); ctx.lineTo(pr, pb); ctx.stroke();
     ctx.fillStyle = NAVY; ctx.font = font(20, true); ctx.textAlign = "left"; ctx.textBaseline = "alphabetic";
-    ctx.fillText("Revenu médian (k€" + NB + "/ an)", 12, 26);
-    ctx.textAlign = "right"; ctx.fillText("Densité (habitants / ha)", pr, H - 8);
+    ctx.fillText("Variable" + NB + "2", 12, 26);
+    ctx.textAlign = "right"; ctx.fillText("Variable" + NB + "1", pr, H - 8);
 
     // étape 1 : traits point → centre
     if (M.phase === 1 && M.disp) {
