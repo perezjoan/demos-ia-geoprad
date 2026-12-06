@@ -17,6 +17,8 @@ Tout tourne dans le navigateur : pas de serveur de calcul, pas de clé d’API, 
 | [petit-vlm.html](petit-vlm.html) | Après-midi, partie 4 | Un petit modèle vision-langage qui regarde des rues : image découpée en tokens, description, « urbain ou rural ? » avec la vraie probabilité, détection d’objets |
 | [petite-diffusion.html](petite-diffusion.html) | Après-midi, partie 5 | Un tout petit modèle de diffusion entraîné sur des photos de rue Panoramax : on noie une photo dans le bruit, puis le modèle invente une rue à partir du bruit, pas à pas |
 
+**Ressources :** le dossier [`ressources/`](ressources/) rassemble les diapositives de la journée (sans les notes), le glossaire et les sept lectures, dans l’ordre du cours.
+
 Les trois démos du matin fonctionnent hors ligne. Les démos de l’après-midi téléchargent une seule fois leurs modèles depuis Hugging Face (environ 700 Mo pour le petit LLM, 200 à 600 Mo pour le VLM), puis les gardent dans le navigateur : ouvrez-les avant la séance. Le petit modèle de diffusion (20 Mo) est livré avec les démos, dans [`modeles-diffusion/`](modeles-diffusion/).
 
 ## Le petit modèle de l’après-midi
