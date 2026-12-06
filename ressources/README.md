@@ -7,7 +7,7 @@
 | Fichier | Contenu |
 |---|---|
 | [IA_des_neurones_aux_agents_GEOPRAD_2026.pptx](IA_des_neurones_aux_agents_GEOPRAD_2026.pptx) | Les diapositives de toute la journée (matin et après-midi), sans les notes de l’intervenant |
-| Glossaire_IA_GEOPRAD.pdf (à venir) | Le glossaire de la journée : les notions, les sigles et les grands repères, avec les numéros de diapositives |
+| [Glossaire_IA_GEOPRAD.pdf](Glossaire_IA_GEOPRAD.pdf) | Le glossaire de la journée : les notions, les sigles et les grands repères, avec les numéros de diapositives |
 
 ## Les lectures, dans l’ordre du cours
 
